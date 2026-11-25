@@ -21,8 +21,10 @@ export const Route = createFileRoute("/login")({
   // Sudah login → langsung ke tujuan.
   beforeLoad: async ({ search }) => {
     const auth = await import("@/services/auth");
-    if (await auth.ambilAkunSaya())
-      throw redirect({ href: auth.tujuanAman(search.ke), reloadDocument: true });
+    const akun = await auth.ambilAkunSaya();
+    if (akun?.harusGantiPassword)
+      throw redirect({ to: "/ganti-password", search: { ke: search.ke }, reloadDocument: true });
+    if (akun) throw redirect({ href: auth.tujuanAman(search.ke), reloadDocument: true });
   },
   errorComponent: () => (
     <main className="mx-auto max-w-md p-6">
@@ -89,7 +91,11 @@ function Page() {
 
       if (hasil.ok) {
         simpanGagal({ jumlah: 0, sampai: 0 });
-        navigate({ href: tujuanAman(ke), replace: true });
+        if (hasil.akun.harusGantiPassword) {
+          await navigate({ to: "/ganti-password", search: { ke }, replace: true });
+        } else {
+          await navigate({ href: tujuanAman(ke), replace: true });
+        }
         return;
       }
       if (hasil.sementara) {

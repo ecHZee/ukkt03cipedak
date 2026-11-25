@@ -2090,3 +2090,28 @@ Tidak ada build/push/deploy; dokumentasi akan dicatat commitlokal agar tidak mem
 Cloudflare. Tidak memulai32B–32E,memasang automasi,melakukan perbaikan atau meluluskan
 keamanan/UAT/launch. Sesi ini tidak memulai server/proses pengujian.
 **Status:** Selesai untuk32A (pemetaan saja); Hari32 keseluruhan belum selesai.
+
+
+## [2026-11-25 10:05 WIB] — Codex
+
+**Fase:** Hari 32B. Password sementara, wajib ganti di server, sesi setelah reset.
+
+**Ringkasan:** dashboard menghasilkan password acak. Reset dashboard dan terminal
+menyimpan penanda melalui Auth agar status akun berubah dalam satu transaksi.
+Middleware, aturan akses database/Storage dan RPC profil menolak akses privat
+sebelum password diganti. Sesi sebelum reset tetap ditolak setelah akun siap.
+Penggantian password awal lewat Auth dan penyelesaian status oleh layanan server.
+
+**File utama:** `src/services/password.server.ts`, `src/integrations/supabase/akses-akun.ts`,
+`src/routes/ganti-password.tsx`, `src/lib/reset-password.server.mjs`, `scripts/akun.mjs`,
+`supabase/migrations/20261125094500_jaga_password_sementara.sql`, dan
+`docs/HARI-32B-REVIEW.md`.
+
+**Verifikasi:** build, TypeScript, 171 unit, 18 PostgreSQL serta 14 Auth lokal lulus;
+lint 0 error dan 7 peringatan yang sudah ada. PostgreSQL memakai fixture rollback.
+Auth v2.198.0 dipakai lewat HTTP loopback; penyesuaian khusus listener Windows di
+salinan uji. Akun sintetis dibersihkan dan server uji berhenti. Klik UI dan
+integrasi cloud belum diuji.
+
+**Status:** implementasi dan QA terfokus selesai lokal. Tidak ada mutasi akun asli,
+push, deploy atau migrasi produksi. Hari 32C belum dimulai.

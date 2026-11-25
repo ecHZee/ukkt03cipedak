@@ -41,6 +41,7 @@ export async function buatFixtureKegiatan() {
       if (u.error) throw new Error(`Gagal membuat akun uji ${nama}`);
       akun[nama] = { id: u.data.user.id, email, password };
       const r = await admin.from("profiles").insert({
+        harus_ganti_password: false,
         id: u.data.user.id,
         nama_tampilan: `UJI Hari 17 ${nama}`,
         role,

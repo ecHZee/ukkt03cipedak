@@ -72,6 +72,7 @@ async function buatAkun(nama, role, bidangId) {
   const id = data.user.id;
   akun[nama] = { id, client: null }; // dicatat dulu supaya tetap dihapus bila langkah berikut gagal
   const p = await admin.from("profiles").insert({
+    harus_ganti_password: false,
     id,
     nama_tampilan: `Uji ${nama}`,
     role,

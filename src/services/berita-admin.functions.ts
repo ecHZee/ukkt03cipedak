@@ -1,20 +1,20 @@
 import { createServerFn } from "@tanstack/react-start";
-import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { requireAkunSiap } from "@/integrations/supabase/akses-akun";
 import { formulirBerita } from "@/lib/berita-admin";
 import { z } from "zod";
 const layanan = () => import("./berita-admin.server");
 export const ruangBeritaFn = createServerFn({ method: "GET" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAkunSiap])
   .handler(async ({ context }) => (await layanan()).ruangBerita(context.supabase, context.userId));
 export const simpanBeritaFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAkunSiap])
   .inputValidator(formulirBerita)
   .handler(async ({ context, data }) =>
     (await layanan()).simpanBerita(context.supabase, context.userId, data),
   );
 
 export const hapusBeritaFn = createServerFn({ method: "POST" })
-  .middleware([requireSupabaseAuth])
+  .middleware([requireAkunSiap])
   .inputValidator(
     z.object({ id: z.string().uuid(), versi: z.string().datetime({ offset: true }) }).strict(),
   )

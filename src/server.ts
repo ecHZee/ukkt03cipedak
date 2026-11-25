@@ -68,6 +68,7 @@ export default {
       const hasil = responsDinamis(await normalizeCatastrophicSsrResponse(response));
       if (
         path === "/login" ||
+        path === "/ganti-password" ||
         path === "/admin" ||
         path.startsWith("/admin/") ||
         path.startsWith("/_server/") ||

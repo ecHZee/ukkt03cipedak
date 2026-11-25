@@ -10,6 +10,9 @@
  */
 import { supabase } from "@/integrations/supabase/client";
 import { DOMAIN_AKUN, type Role } from "@/constants/site";
+import { cekPassword } from "@/lib/password-akun";
+
+export { cekPassword } from "@/lib/password-akun";
 
 export type Akun = {
   id: string;
@@ -132,13 +135,6 @@ export async function keluar() {
   await supabase.auth.signOut();
 }
 
-/** Syarat password: minimal 10 karakter, ada huruf & angka. Null = valid. */
-export function cekPassword(pw: string): string | null {
-  if (pw.length < 10) return "Minimal 10 karakter.";
-  if (!/[a-zA-Z]/.test(pw) || !/[0-9]/.test(pw)) return "Gabungkan huruf dan angka.";
-  return null;
-}
-
 export async function gantiPassword(baru: string) {
   const masalah = cekPassword(baru);
   if (masalah) throw new Error(masalah);
@@ -149,9 +145,6 @@ export async function gantiPassword(baru: string) {
     }
     throw new Error("Gagal mengganti password. Coba lagi.");
   }
-  const r = await supabase.rpc("selesai_ganti_password");
-  if (r.error)
-    throw new Error("Password terganti, tapi status belum tersimpan. Muat ulang halaman.");
 }
 
 export async function ubahProfilSaya(nama: string, email: string, hp: string) {

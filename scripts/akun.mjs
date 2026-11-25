@@ -16,7 +16,7 @@
  * Password awal disimpan di folder rahasia/ (diabaikan git). Bagikan lewat chat pribadi, lalu HAPUS file-nya.
  */
 import { createClient } from "@supabase/supabase-js";
-import { randomInt } from "node:crypto";
+import { dataResetPassword, passwordSementara } from "../src/lib/reset-password.server.mjs";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { parseEnv } from "node:util";
@@ -70,32 +70,6 @@ async function tanyaPasswordBaru() {
 }
 
 // ------------------------------------------------------------------ utilitas
-const KATA = [
-  "Kopi",
-  "Mangga",
-  "Rambutan",
-  "Melati",
-  "Kenari",
-  "Merpati",
-  "Elang",
-  "Bambu",
-  "Cemara",
-  "Jati",
-  "Pelangi",
-  "Samudra",
-  "Gunung",
-  "Sungai",
-  "Mentari",
-  "Bintang",
-  "Purnama",
-  "Angsa",
-];
-/** Password awal mudah dibacakan, mis. "Mangga-4821-Elang". */
-function passwordAcak() {
-  const k = () => KATA[randomInt(KATA.length)];
-  return `${k()}-${String(randomInt(1000, 10000))}-${k()}`;
-}
-
 /** Kata pertama + terakhir, huruf kecil, tanpa simbol. */
 function usernameDariNama(nama) {
   const kata = nama
@@ -204,7 +178,7 @@ async function generate(coba) {
   const baris = ["username,password_awal,nama,jabatan,bidang"];
   let ok = 0;
   for (const r of rencana) {
-    const password = passwordAcak();
+    const password = passwordSementara();
     const { data, error } = await db.auth.admin.createUser({
       email: emailDari(r.username),
       password,
@@ -331,14 +305,13 @@ async function gantiUsername(lama, baru) {
 async function reset(identitas) {
   const a = await cariAkun(identitas);
   console.log(`\n🔑 Ganti password ${a.username ?? identitas}`);
+  const versi = await db.rpc("status_akses_akun");
+  if (versi.error) throw new Error("Migrasi penjagaan password belum tersedia. Reset dibatalkan.");
   const password = await tanyaPasswordBaru();
-  const { error } = await db.auth.admin.updateUserById(a.id, { password });
-  if (error) throw error;
-  // Selain Super Admin, pengguna wajib mengganti lagi password yang diberikan programmer.
-  if (a.role !== "super_admin") {
-    await db.from("profiles").update({ harus_ganti_password: true }).eq("id", a.id);
-  }
-  console.log("✅ Password diganti.");
+  const { error } = await db.auth.admin.updateUserById(a.id, dataResetPassword(password));
+  if (error)
+    throw new Error("Reset belum terkonfirmasi. Periksa status akun sebelum mencoba lagi.");
+  console.log("✅ Password diganti. Pemilik akun harus masuk lagi dan mengganti password.");
 }
 
 async function ubahAktif(identitas, aktif) {

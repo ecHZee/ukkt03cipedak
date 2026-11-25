@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { randomInt } from "node:crypto";
+import { dataResetPassword, passwordSementara } from "../src/lib/reset-password.server.mjs";
 import vm from "node:vm";
 import ts from "typescript";
 
@@ -40,10 +40,6 @@ async function layanan(mode) {
           return { error: mode === "audit" ? { message: "gagal" } : null };
         }
         if (aksi === "update") {
-          if (isi.harus_ganti_password !== undefined) {
-            if (mode === "flag") return { error: { message: "gagal" } };
-            keadaan.flag = isi.harus_ganti_password;
-          }
           if (isi.aktif !== undefined) keadaan.aktif = isi.aktif;
           return { error: null };
         }
@@ -65,15 +61,21 @@ async function layanan(mode) {
     },
     auth: {
       admin: {
-        async updateUserById() {
+        async updateUserById(_id, data) {
           keadaan.auth++;
-          return { error: ["auth", "ban"].includes(mode) ? { message: "gagal" } : null };
+          if (["auth", "ban"].includes(mode)) return { error: { message: "gagal" } };
+          if (data.password) {
+            assert.match(data.app_metadata.katar_reset, /^[0-9a-f-]{36}$/);
+            keadaan.flag = true;
+          }
+          return { error: null };
         },
       },
     },
   };
-  const crypto = new vm.SyntheticModule(["randomInt"], function () {
-    this.setExport("randomInt", randomInt);
+  const generator = new vm.SyntheticModule(["dataResetPassword", "passwordSementara"], function () {
+    this.setExport("dataResetPassword", dataResetPassword);
+    this.setExport("passwordSementara", passwordSementara);
   });
   const client = new vm.SyntheticModule(["supabaseAdmin"], function () {
     this.setExport("supabaseAdmin", db);
@@ -87,20 +89,25 @@ async function layanan(mode) {
   ).outputText;
   const m = new vm.SourceTextModule(source);
   await m.link((s) =>
-    s === "node:crypto" ? crypto : s.includes("client.server") ? client : constants,
+    s.endsWith("reset-password.server.mjs")
+      ? generator
+      : s.includes("client.server")
+        ? client
+        : constants,
   );
   await m.evaluate();
   return { server: m.namespace, keadaan };
 }
-test("gagal flag wajib ganti menghentikan reset sebelum Auth berubah", async () => {
-  const { server, keadaan } = await layanan("flag");
-  await assert.rejects(() => server.resetPassword("pemanggil", "target"), /Reset dibatalkan/);
-  assert.equal(keadaan.auth, 0);
-});
-test("gagal Auth mengembalikan flag sebelumnya", async () => {
+test("galat reset tidak mencatat sukses atau mengklaim password lama masih berlaku", async () => {
   const { server, keadaan } = await layanan("auth");
-  await assert.rejects(() => server.resetPassword("pemanggil", "target"), /Password lama tetap/);
+  await assert.rejects(() => server.resetPassword("pemanggil", "target"), /belum terkonfirmasi/);
+  assert.equal(keadaan.audit, 0);
   assert.equal(keadaan.flag, false);
+});
+test("generator sementara memenuhi format dan mempunyai keluaran yang beragam", () => {
+  const kumpulan = Array.from({ length: 64 }, passwordSementara);
+  for (const password of kumpulan) assert.match(password, /^Aa1![A-Za-z0-9_-]{32}$/);
+  assert.equal(new Set(kumpulan).size, kumpulan.length);
 });
 test("gagal ban tidak dilaporkan sukses; database tetap menutup akses", async () => {
   const { server, keadaan } = await layanan("ban");

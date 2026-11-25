@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { KeyRound, Loader2 } from "lucide-react";
-import { cekPassword, gantiPassword, keluar } from "@/services/auth";
+import { cekPassword, keluar } from "@/services/auth";
+import { gantiPasswordAwalFn } from "@/services/password.functions";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 
 /**
@@ -22,7 +23,7 @@ export function GantiPasswordWajib({ nama }: { nama: string }) {
     setProses(true);
     setPesan(null);
     try {
-      await gantiPassword(pw);
+      await gantiPasswordAwalFn({ data: { password: pw } });
       await router.invalidate(); // muat ulang data akun → popup hilang
     } catch (err) {
       setPesan((err as Error).message);

@@ -15,6 +15,7 @@ import { Route as LpjRouteImport } from './routes/lpj'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as KontakRouteImport } from './routes/kontak'
 import { Route as KegiatanRouteImport } from './routes/kegiatan'
+import { Route as GantiPasswordRouteImport } from './routes/ganti-password'
 import { Route as GaleriRouteImport } from './routes/galeri'
 import { Route as CadanganWebsiteRouteImport } from './routes/cadangan-website'
 import { Route as BeritaRouteImport } from './routes/berita'
@@ -76,6 +77,11 @@ const KontakRoute = KontakRouteImport.update({
 const KegiatanRoute = KegiatanRouteImport.update({
   id: '/kegiatan',
   path: '/kegiatan',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GantiPasswordRoute = GantiPasswordRouteImport.update({
+  id: '/ganti-password',
+  path: '/ganti-password',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GaleriRoute = GaleriRouteImport.update({
@@ -247,6 +253,7 @@ export interface FileRoutesByFullPath {
   '/berita': typeof BeritaRouteWithChildren
   '/cadangan-website': typeof CadanganWebsiteRouteWithChildren
   '/galeri': typeof GaleriRouteWithChildren
+  '/ganti-password': typeof GantiPasswordRoute
   '/kegiatan': typeof KegiatanRouteWithChildren
   '/kontak': typeof KontakRoute
   '/login': typeof LoginRoute
@@ -283,6 +290,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/arsip': typeof ArsipRoute
+  '/ganti-password': typeof GantiPasswordRoute
   '/kontak': typeof KontakRoute
   '/login': typeof LoginRoute
   '/lpj': typeof LpjRoute
@@ -321,6 +329,7 @@ export interface FileRoutesById {
   '/berita': typeof BeritaRouteWithChildren
   '/cadangan-website': typeof CadanganWebsiteRouteWithChildren
   '/galeri': typeof GaleriRouteWithChildren
+  '/ganti-password': typeof GantiPasswordRoute
   '/kegiatan': typeof KegiatanRouteWithChildren
   '/kontak': typeof KontakRoute
   '/login': typeof LoginRoute
@@ -363,6 +372,7 @@ export interface FileRouteTypes {
     | '/berita'
     | '/cadangan-website'
     | '/galeri'
+    | '/ganti-password'
     | '/kegiatan'
     | '/kontak'
     | '/login'
@@ -399,6 +409,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/arsip'
+    | '/ganti-password'
     | '/kontak'
     | '/login'
     | '/lpj'
@@ -436,6 +447,7 @@ export interface FileRouteTypes {
     | '/berita'
     | '/cadangan-website'
     | '/galeri'
+    | '/ganti-password'
     | '/kegiatan'
     | '/kontak'
     | '/login'
@@ -477,6 +489,7 @@ export interface RootRouteChildren {
   BeritaRoute: typeof BeritaRouteWithChildren
   CadanganWebsiteRoute: typeof CadanganWebsiteRouteWithChildren
   GaleriRoute: typeof GaleriRouteWithChildren
+  GantiPasswordRoute: typeof GantiPasswordRoute
   KegiatanRoute: typeof KegiatanRouteWithChildren
   KontakRoute: typeof KontakRoute
   LoginRoute: typeof LoginRoute
@@ -527,6 +540,13 @@ declare module '@tanstack/react-router' {
       path: '/kegiatan'
       fullPath: '/kegiatan'
       preLoaderRoute: typeof KegiatanRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/ganti-password': {
+      id: '/ganti-password'
+      path: '/ganti-password'
+      fullPath: '/ganti-password'
+      preLoaderRoute: typeof GantiPasswordRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/galeri': {
@@ -879,6 +899,7 @@ const rootRouteChildren: RootRouteChildren = {
   BeritaRoute: BeritaRouteWithChildren,
   CadanganWebsiteRoute: CadanganWebsiteRouteWithChildren,
   GaleriRoute: GaleriRouteWithChildren,
+  GantiPasswordRoute: GantiPasswordRoute,
   KegiatanRoute: KegiatanRouteWithChildren,
   KontakRoute: KontakRoute,
   LoginRoute: LoginRoute,

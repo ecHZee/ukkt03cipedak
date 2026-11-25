@@ -628,3 +628,10 @@ selesai; semua skenario **Belum diuji**.7tesmock lama hanya diinventaris. Temuan
 statis belum dianggap konfirmasi runtime/produksi. [Peta akun dan skenario](HARI-32A-PETA-AKUN.md).
 Tidak mengubah aplikasi/akun/DB, menjalankan tes/build, push atau deploy. Dokumen lokal;
 32B–32E belum dimulai dan Hari32 keseluruhan belum ditutup.
+
+
+**Hari 32B (25 November 2026):** password sementara acak, penjagaan wajib ganti
+di server/database dan penolakan sesi lama setelah reset selesai di lingkungan
+lokal. Build, TypeScript, 171 unit, 18 PostgreSQL dan 14 Auth lokal lulus.
+[Review Hari 32B](HARI-32B-REVIEW.md) mencatat batas pengujian. Uji klik dan
+rilis produksi belum dilakukan. Hari 32C menunggu arahan.

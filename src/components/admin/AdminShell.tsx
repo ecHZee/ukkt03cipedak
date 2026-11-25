@@ -20,7 +20,6 @@ import { ADMIN_ROUTES } from "@/constants/routes";
 import { keluar, type Akun } from "@/services/auth";
 import { useAkun } from "@/hooks/use-akun";
 import { izinkanKeluarDariForm } from "@/hooks/use-isian-belum-disimpan";
-import { GantiPasswordWajib } from "@/components/admin/GantiPasswordWajib";
 import { Logo } from "@/components/shared/Logo";
 import {
   Sheet,
@@ -85,7 +84,6 @@ export function AdminShell({
   return (
     <Sheet open={open} onOpenChange={setOpen}>
       <div className="admin-shell flex min-h-dvh bg-muted-surface">
-        {akun.harusGantiPassword && <GantiPasswordWajib nama={akun.nama} />}
         {/* Sidebar — desktop */}
         <aside className="hidden lg:flex w-[252px] shrink-0 flex-col border-r border-border bg-sidebar">
           <SidebarHeader />

@@ -754,6 +754,7 @@ export type Database = {
           pengurus_id: string | null;
           role: Database["public"]["Enums"]["app_role"];
           updated_at: string;
+          sesi_berlaku_sejak: string | null;
           username: string | null;
         };
         Insert: {
@@ -769,6 +770,7 @@ export type Database = {
           pengurus_id?: string | null;
           role?: Database["public"]["Enums"]["app_role"];
           updated_at?: string;
+          sesi_berlaku_sejak?: string | null;
           username?: string | null;
         };
         Update: {
@@ -784,6 +786,7 @@ export type Database = {
           pengurus_id?: string | null;
           role?: Database["public"]["Enums"]["app_role"];
           updated_at?: string;
+          sesi_berlaku_sejak?: string | null;
           username?: string | null;
         };
         Relationships: [
@@ -852,7 +855,11 @@ export type Database = {
         Returns: Database["public"]["Enums"]["app_role"];
       };
       reservasi_galeri: { Args: { p_data: Json }; Returns: Json };
-      selesai_ganti_password: { Args: never; Returns: undefined };
+      status_akses_akun: { Args: never; Returns: "aktif" | "wajib_ganti" | "masuk_ulang" };
+      selesaikan_password_terverifikasi: {
+        Args: { p_id: string; p_sesi: string; p_reset: string | null };
+        Returns: boolean;
+      };
       selesaikan_galeri: { Args: { p_id: string }; Returns: string };
       simpan_album_admin: { Args: { p_data: Json }; Returns: Json };
       simpan_berita_admin: {

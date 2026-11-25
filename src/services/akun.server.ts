@@ -6,7 +6,7 @@
  * diverifikasi middleware `requireSupabaseAuth`, jadi tidak bisa dipalsukan dari browser.
  * Padanan terminalnya: `npm run akun -- …` (scripts/akun.mjs).
  */
-import { randomInt } from "node:crypto";
+import { dataResetPassword, passwordSementara } from "@/lib/reset-password.server.mjs";
 import { supabaseAdmin as db } from "@/integrations/supabase/client.server";
 import { DOMAIN_AKUN, type Role } from "@/constants/site";
 
@@ -28,32 +28,6 @@ export type BarisAkun = {
 };
 
 export const POLA_USERNAME = /^[a-z0-9][a-z0-9._-]{2,40}$/;
-
-const KATA = [
-  "Kopi",
-  "Mangga",
-  "Rambutan",
-  "Melati",
-  "Kenari",
-  "Merpati",
-  "Elang",
-  "Bambu",
-  "Cemara",
-  "Jati",
-  "Pelangi",
-  "Samudra",
-  "Gunung",
-  "Sungai",
-  "Mentari",
-  "Bintang",
-  "Purnama",
-  "Angsa",
-];
-/** Password sementara mudah dibacakan, mis. "Mangga-4821-Elang" (sama dengan scripts/akun.mjs). */
-function passwordAcak() {
-  const k = () => KATA[randomInt(KATA.length)];
-  return `${k()}-${String(randomInt(1000, 10000))}-${k()}`;
-}
 
 /** Tolak bila pemanggil bukan Super Admin aktif. */
 async function pastikanSuperAdmin(userId: string) {
@@ -173,21 +147,10 @@ export async function gantiUsername(userId: string, id: string, baru: string) {
 export async function resetPassword(userId: string, id: string) {
   await pastikanSuperAdmin(userId);
   const t = await ambilTarget(userId, id);
-  const password = passwordAcak();
-  // Wajib ganti lebih dulu: kegagalan DB tidak boleh menghasilkan password baru tanpa penjagaan.
-  const flag = await db.from("profiles").update({ harus_ganti_password: true }).eq("id", id);
-  if (flag.error) throw new Error("Reset dibatalkan: gagal mengaktifkan kewajiban ganti password.");
-  const { error } = await db.auth.admin.updateUserById(id, { password });
+  const password = passwordSementara();
+  const { error } = await db.auth.admin.updateUserById(id, dataResetPassword(password));
   if (error) {
-    const pulih = await db
-      .from("profiles")
-      .update({ harus_ganti_password: t.harus_ganti_password })
-      .eq("id", id);
-    throw new Error(
-      pulih.error
-        ? "Reset gagal. Kewajiban ganti password masih aktif; ulangi reset atau hubungi Super Admin."
-        : "Gagal mereset password. Password lama tetap berlaku.",
-    );
+    throw new Error("Reset belum terkonfirmasi. Periksa status akun sebelum mencoba lagi.");
   }
   let peringatan: string | undefined;
   try {

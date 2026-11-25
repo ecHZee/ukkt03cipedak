@@ -17,6 +17,12 @@ export const Route = createFileRoute("/admin")({
       // Sebelum hidrasi, mengganti pohon pending admin menjadi form login memicu React #418.
       throw redirect({ to: "/login", search: { ke: location.href }, reloadDocument: true });
     }
+    if (akun.harusGantiPassword)
+      throw redirect({
+        to: "/ganti-password",
+        search: { ke: location.href },
+        reloadDocument: true,
+      });
     return { akun };
   },
   pendingComponent: () => (

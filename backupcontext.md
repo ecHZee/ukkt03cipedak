@@ -4,7 +4,7 @@
 > Urutan baca: **file ini → bagian paling bawah `DEVLOG.md` → `docs/SCHEDULE.md`**.
 > File ini merangkum percakapan Hanif × Claude Code (29 Sep – 1 Okt 2026) supaya konteks tidak hilang
 > walau riwayat chat dipadatkan (auto-compact) atau pindah ke sesi baru.
-> Terakhir diperbarui: 2026-11-25 09:40 WIB — Hari32A selesai untuk pemetaan akun dan 14 skenario (belum diuji). Kode aplikasi tetap2237f97; 32B–32E belum dimulai. Temuan statis password/wajibganti/sesi/resetCLI dicatat tanpa perbaikan atau akses cloud. Tidak ada tes aplikasi/build/push/deploy. Lihat docs/HARI-32A-PETA-AKUN.md. Target median lab Q07 sebelumnya tetap, bukan bukti launch.
+> Terakhir diperbarui: 2026-11-25 10:05 WIB — Hari 32B diimplementasikan dan diuji lokal. Password sementara dan sesi reset dijaga server/database. 171 unit, 18 PostgreSQL dan 14 Auth lokal lulus. Migrasi dan kode belum tayang; 32C menunggu arahan. Lihat docs/HARI-32B-REVIEW.md.
 
 ---
 
@@ -191,6 +191,12 @@ katar-rw03` via Service Binding. Pages sebagai proxy, bukan redirect ke URL panj
 - Badge BPH (emas) & Penasihat (gelap) di tab Pengurus.
 
 ## 10. Status terakhir
+
+**25 November 2026 — Hari 32B selesai di lingkungan lokal:** password sementara
+acak, kewajiban ganti diperiksa server/database dan sesi sebelum reset ditolak.
+Build, TypeScript, 171 unit, 18 PostgreSQL dan 14 Auth lokal lulus. Akun sintetis
+dibersihkan dan server uji dihentikan. UI klik dan lingkungan cloud belum diuji.
+Bukti dan batas: `docs/HARI-32B-REVIEW.md`. Kode/migrasi belum ditayangkan.
 
 **25 November 2026 — Hari32A selesai untuk pemetaan saja:** source aplikasi tetap2237f97,
 branchrevisi; peta login/reset/wajibganti/peran dan14skenario tersedia di
@@ -567,6 +573,10 @@ checkpoint tetapmenunggu.
 **Hari28 (26Okt, implementasi/QA teknis selesai):** Hari28 selesai untuk implementasi dan QA teknis: thumbnail online fe69487, tiga halaman info/privasi/ketentuan online b0b7d32; 136unit/13SEO/34HTTP+6HTTPbaru/18layoutbaru produksi lulus. Audit Cloudflare/B2/Supabase30objek/3.505.676byte. OAuth In production, scopeDrive.file,8secrets terenkripsi privat dan BACKUP_OBJECTS_ENABLED=true. Run manual40290636134 dan SQL40291146573→objekotomatis40291368220 sukses. Retensi live4aktif/tertuaSampah, simulasi gagal mempertahankan4, restore30hash cocok. Kodeprivat5dea296/30tes. Cronmingguan pertama sesudah aktivasi belum diamati (nominal1Nov01.00WIB). LCPmedian6,223detik/Q07, rotasi keyweb B2, restoreSupabasepenuh/ujianggota/HPfisik/WA/checkpoint masih terbuka. Bukti docs/HARI-28-REVIEW.md.
 
 ## 11. Rencana ke depan (ringkas)
+
+**Sesudah 32B (25 Nov):** siapkan koordinasi migrasi dan rilis saat diarahkan.
+Uji klik login → wajib ganti → kembali ke tujuan masih terbuka. Tunggu arahan
+Hanif untuk 32C; rencana 32D–32E, UAT peserta dan launching masih terpisah.
 
 **Sesudah32A (25Nov):** hentikan pekerjaan pada pemetaan. Jika Hanif mengarahkan32B,
 prioritaskan penjagaan wajibganti di server, kekuatan generator, keputusan sesi

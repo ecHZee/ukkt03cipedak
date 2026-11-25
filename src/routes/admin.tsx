@@ -9,6 +9,8 @@ import { Loader2 } from "lucide-react";
  */
 export const Route = createFileRoute("/admin")({
   ssr: false,
+  // Layar pending dipakai saat SSR pertama; chunk lazy di sini bisa memutus stream React.
+  codeSplitGroupings: [["component"]],
   head: () => ({ meta: [{ name: "robots", content: "noindex, nofollow" }] }),
   beforeLoad: async ({ location }) => {
     const { ambilAkunSaya } = await import("@/services/auth");

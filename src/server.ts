@@ -1,5 +1,7 @@
 import "./lib/error-capture";
 
+import { SERVER_FN_BASE } from "./constants/routes";
+
 import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { responsDinamis } from "./lib/respons-dinamis";
@@ -71,7 +73,8 @@ export default {
         path === "/ganti-password" ||
         path === "/admin" ||
         path.startsWith("/admin/") ||
-        path.startsWith("/_server/") ||
+        path === SERVER_FN_BASE ||
+        path.startsWith(`${SERVER_FN_BASE}/`) ||
         hasil.status >= 400
       )
         hasil.headers.set("X-Robots-Tag", "noindex, nofollow");
@@ -82,7 +85,10 @@ export default {
       return responsDinamis(
         new Response(renderErrorPage(), {
           status: 500,
-          headers: { "content-type": "text/html; charset=utf-8" },
+          headers: {
+            "content-type": "text/html; charset=utf-8",
+            "X-Robots-Tag": "noindex, nofollow",
+          },
         }),
       );
     }

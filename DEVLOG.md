@@ -2161,3 +2161,27 @@ penolakan akses tidak mengembalikan data privat dan memiliki `no-store`.
 
 **Status:** QA 32C lokal selesai. Tanpa perubahan kode, akun produksi, push,
 deploy, atau pengerjaan 32D.
+
+
+## [2026-11-25 11:08 WIB] — Codex
+
+**Fase:** Tindak lanjut temuan Hari 32C. Noindex fungsi server dan render awal admin.
+
+**Ringkasan:** build dan aturan header berbagi konstanta awalan `/_serverFn`.
+Crawler dapat membaca header noindex. Layar tunggu admin dimuat bersama
+rutenya untuk mencegah kegagalan aliran HTML saat request pertama di Node.
+
+**File berubah:** `src/server.ts`, `src/seo/sitemap.ts`, `src/constants/routes.ts`,
+`vite.config.ts`, `src/routes/admin.tsx`, `scripts/test-seo.mjs`,
+`scripts/test-publik-awal.mjs`, `docs/HARI-32C-REVIEW.md`, `docs/SCHEDULE.md`,
+`backupcontext.md` dan section baru `DEVLOG.md` ini.
+
+**Catatan / dampak:** memindah redirect indeks tidak memperbaiki Node dan
+dibatalkan. Setelah layar pending dibuat sinkron, 12/12 render Node dengan
+proses baru dan 13/13 Wrangler lulus. Browser lokal 375/1440 px membuktikan
+akses tamu, BPH, wajib ganti dan logout normal. 172 unit, TypeScript, build
+dan lint 0 error lulus. Lint menyisakan 7 peringatan lama. Akun sintetis,
+role dan server uji dibersihkan.
+
+**Status:** dua temuan ditutup dengan bukti lokal. Tanpa perubahan database
+produksi, push, deploy atau pengerjaan 32D.

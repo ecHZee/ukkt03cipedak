@@ -5,12 +5,14 @@
 //     error logger plugins, and sandbox detection (port/host/strictPort).
 // You can pass additional config via defineConfig({ vite: { ... }, etc... }) if needed.
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
+import { SERVER_FN_BASE } from "./src/constants/routes";
 
 export default defineConfig({
   tanstackStart: {
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server", build: { inlineCss: true } },
+    serverFns: { base: SERVER_FN_BASE },
     router: {
       codeSplittingOptions: {
         // Loader halaman lain dimuat saat navigasi; beranda tidak perlu seluruh akses datanya.

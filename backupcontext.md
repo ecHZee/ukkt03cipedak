@@ -4,7 +4,7 @@
 > Urutan baca: **file ini → bagian paling bawah `DEVLOG.md` → `docs/SCHEDULE.md`**.
 > File ini merangkum percakapan Hanif × Claude Code (29 Sep – 1 Okt 2026) supaya konteks tidak hilang
 > walau riwayat chat dipadatkan (auto-compact) atau pindah ke sesi baru.
-> Terakhir diperbarui: 2026-11-25 10:55 WIB — QA otomatis dan pemeriksaan akses Hari 32C selesai lokal. 171 unit, 145 integrasi, 18 regresi SQL, dan 26 Wrangler lokal lulus. Catatan noindex fungsi server dan render /admin di Node ada di docs/HARI-32C-REVIEW.md. Produksi belum disentuh dan 32D menunggu arahan.
+> Terakhir diperbarui: 2026-11-25 11:08 WIB — Noindex fungsi server dan render awal admin diperbaiki serta terverifikasi lokal. 172 unit, 12 Node dari proses baru, 13 Wrangler lokal dan uji browser lulus. Produksi belum disentuh. 32D menunggu arahan. Lihat docs/HARI-32C-REVIEW.md.
 
 ---
 
@@ -191,6 +191,12 @@ katar-rw03` via Service Binding. Pages sebagai proxy, bukan redirect ke URL panj
 - Badge BPH (emas) & Penasihat (gelap) di tab Pengurus.
 
 ## 10. Status terakhir
+
+**25 November 2026 — Tindak lanjut temuan 32C selesai lokal:** konfigurasi
+dan respons fungsi server memakai awalan yang sama untuk noindex. Layar
+tunggu admin dimuat bersama definisi rute, sehingga aliran HTML di Node
+lengkap. Verifikasi 172 unit, 12 Node, 13 Wrangler, dan browser lokal.
+Akun sintetis serta proses uji sudah bersih. Tidak ada push atau deploy.
 
 **25 November 2026 — Hari 32C selesai lokal:** 171 unit, 145 integrasi dengan
 Auth dan PostgREST lokal, 18 regresi SQL, dan 26 pemeriksaan Wrangler lulus.
@@ -583,9 +589,10 @@ checkpoint tetapmenunggu.
 
 ## 11. Rencana ke depan (ringkas)
 
-**Sesudah 32C (25 Nov):** temuan render Node dan arahan noindex fungsi server
-dicatat untuk ditinjau sebelum rilis. Hasil QA lokal belum mencakup runtime
-produksi, Storage HTTP/B2, dan UAT peserta. Tunggu arahan Hanif untuk 32D.
+**Sesudah 32C (25 Nov):** temuan render Node dan arahan noindex fungsi
+server sudah diperbaiki serta diuji ulang lokal. Hasil QA tetap belum
+mencakup runtime produksi, Storage HTTP/B2, dan UAT peserta. Tunggu arahan
+Hanif untuk 32D.
 
 **Sesudah 32B (25 Nov):** siapkan koordinasi migrasi dan rilis saat diarahkan.
 Uji klik login → wajib ganti → kembali ke tujuan sudah selesai di localhost.

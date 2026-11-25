@@ -41,7 +41,7 @@ Tidak ada perubahan ke kode aplikasi.
 - Aset JS klien diperiksa terhadap penanda implementasi layanan privat dan
   nilai service key sintetis. Tidak ditemukan kecocokan pada 136 berkas.
 
-## Temuan terbuka
+## Temuan pada QA awal
 
 | Temuan | Bukti dan dampak |
 | --- | --- |
@@ -54,3 +54,38 @@ Akun, metadata objek, antrean arsip, audit dokumen uji, dan role database
 sementara terverifikasi bersih. Server dan port QA ditutup. Bukti keluaran tes
 tersimpan pada folder lokal `_qa-hari32/32c` di luar repo. Sesi 32C berfokus pada pengujian otomatis. Produksi, deploy, dan
 Hari 32D belum dikerjakan.
+
+
+## Tindak lanjut 25 November 2026
+
+- **Noindex fungsi server.** Konfigurasi TanStack dan header respons sekarang
+  memakai awalan `/_serverFn` dari konstanta yang sama. `robots.txt` membiarkan
+  crawler membaca header. Respons fungsi publik, BPH, penolakan tamu, dan metode
+  HTTP yang tidak sesuai lulus cek `X-Robots-Tag: noindex, nofollow` serta
+  `Cache-Control: private, no-store`. [Panduan noindex Google](https://developers.google.com/search/docs/crawling-indexing/block-indexing)
+- **Render admin di Node.** Pada proses baru, respons `/admin`,
+  `/admin/dashboard`, dan `/admin/settings` sempat mengirim status 200 lalu
+  pemrosesan aliran HTML gagal di batas Suspense React. Percobaan memindah
+  pengalihan indeks ke `beforeLoad` tidak mengatasi kegagalan dan dibatalkan.
+  Pemisahan kode sebelumnya membuat layar “Memeriksa akses…” ikut dimuat secara
+  malas walau layar itu dibutuhkan segera untuk rute `ssr: false`. Layar tunggu
+  sekarang dimuat bersama definisi rute admin. Kode komponen admin tetap
+  dipisah dan pemeriksaan sesi tetap berlangsung lewat browser.
+  [Fallback SSR TanStack](https://tanstack.com/start/latest/docs/framework/react/guide/selective-ssr) ·
+  [Pengaturan pemisahan kode](https://tanstack.com/router/latest/docs/guide/automatic-code-splitting)
+
+| Uji ulang | Hasil |
+| --- | --- |
+| Node 22, build Worker dipanggil langsung | 12/12 lulus. Empat rute admin dicoba tiga kali, masing-masing menjadi request pertama pada proses baru. HTML lengkap sampai penutup dokumen, layar tunggu muncul dan tidak ada galat render React. Data publik memakai fixture lokal. |
+| Wrangler lokal | 13/13 lulus. Delapan halaman, aturan robots, dan empat respons fungsi server diuji. Supabase Auth dan PostgREST menunjuk database uji loopback. |
+| Browser lokal | Tamu masuk ke login, BPH membuka Ringkasan dan Pengaturan, dan akun wajib ganti melihat formulir. Lebar 375 dan 1440 piksel tanpa geser samping. Logout normal kembali ke login. |
+| Statis dan unit | 172/172 unit, TypeScript dan build lulus. Lint 0 error dan 7 peringatan bawaan. |
+
+Percobaan browser yang menyela logout dengan navigasi baru sempat menghasilkan
+pesan token tidak valid. Muat ulang mengembalikan login, dan uji lewat tombol
+Keluar sampai selesai tidak menambah galat konsol. Kode alur login/logout
+tidak diedit dalam perbaikan ini.
+
+Akun sintetis, role database sementara, dan proses uji sudah bersih. Build
+standar dipulihkan setelah pengujian. Tidak ada push, deploy, atau pengerjaan
+Hari 32D.

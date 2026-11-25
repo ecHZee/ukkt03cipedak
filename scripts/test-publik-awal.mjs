@@ -389,6 +389,31 @@ test("prioritas beranda hanya mengubah petunjuk script, mempertahankan body/head
   assert.ok(attrs.every(([k, v]) => k === "fetchpriority" && v === "low"));
 });
 
+test("header noindex mengikuti awalan fungsi server dalam build", async () => {
+  const routes = await muatTypescript("src/constants/routes.ts");
+  const respons = await muatTypescript("src/lib/respons-dinamis.ts");
+  const api = await muat("src/server.ts", {
+    "./constants/routes": routes,
+    "./lib/error-capture": { consumeLastCapturedError: () => null },
+    "./lib/error-page": { renderErrorPage: () => "<p>Galat</p>" },
+    "./lib/respons-dinamis": respons,
+    "./lib/prioritas-beranda": { aturPrioritasBeranda: (_req, response) => response },
+    "@tanstack/react-start/server-entry": {
+      default: {
+        fetch: () => Response.json({ result: "uji" }),
+      },
+    },
+  });
+  for (const path of ["/_serverFn", "/_serverFn/aksi"]) {
+    const r = await api.default.fetch(new Request("https://web.invalid" + path));
+    assert.equal(r.headers.get("x-robots-tag"), "noindex, nofollow");
+    assert.equal(r.headers.get("cache-control"), "private, no-store");
+    assert.deepEqual(await r.json(), { result: "uji" });
+  }
+  const r = await api.default.fetch(new Request("https://web.invalid/_serverFn-lain"));
+  assert.equal(r.headers.get("x-robots-tag"), null);
+});
+
 test("prioritas tidak memproses API/admin/HEAD/error dan aman tanpa HTMLRewriter di dev", async () => {
   const api = await muatTypescript("src/lib/prioritas-beranda.ts");
   class TidakBoleh {

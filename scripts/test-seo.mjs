@@ -18,7 +18,7 @@ test("analytics hanya host utama dan halaman publik; login/admin/endpoint/lokal 
     "/admin",
     "/admin/users",
     "/login",
-    "/_server/apa",
+    "/_serverFn/apa",
     "/berkas/dokumen/id",
     "/sitemap.xml",
   ])
@@ -93,15 +93,16 @@ test("slug publik harus format aman; path akun dan endpoint tak dihitung sebagai
     ]).length,
     1,
   );
-  for (const p of ["/admin/bantuan", "/login", "/sitemap.xml", "/_server/a"])
+  for (const p of ["/admin/bantuan", "/login", "/sitemap.xml", "/_serverFn/a"])
     assert.equal(sitemap.pathPublik(p), false);
   assert.equal(sitemap.pathPublik("/tentang/pengurus"), true);
 });
-test("robots menunjuk sitemap utama; login/admin dapat dirayapi untuk membaca noindex", () => {
+test("robots menunjuk sitemap utama; halaman akun dan fungsi server dapat dibaca untuk noindex", () => {
   const s = sitemap.robotsTxt(SITE.url);
   assert(s.includes(`Sitemap: ${SITE.url}/sitemap.xml`));
   assert(!s.includes("Disallow: /admin"));
   assert(!s.includes("Disallow: /login"));
+  assert(!s.includes("Disallow: /_serverFn"));
   assert(s.includes("Disallow: /berkas/"));
 });
 test("JSON-LD hanya data organisasi publik, tidak mengarang tanggal berdiri/kontak", () => {

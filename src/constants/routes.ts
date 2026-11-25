@@ -10,6 +10,8 @@ export const PUBLIC_ROUTES = {
   kontak: "/kontak",
 } as const;
 
+export const SERVER_FN_BASE = "/_serverFn";
+
 export const ADMIN_ROUTES = {
   root: "/admin",
   dashboard: "/admin/dashboard",

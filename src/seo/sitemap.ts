@@ -41,6 +41,6 @@ export function buildSitemapXml(baseUrl: string, entries: EntriSitemap[] = []) {
 }
 
 export function robotsTxt(baseUrl: string) {
-  // Admin/login mengirim noindex; crawler harus dapat membacanya. RLS tetap menjaga datanya.
-  return `User-agent: *\nDisallow: /_server/\nDisallow: /berkas/\nDisallow: /media/\nSitemap: ${new URL(baseUrl).origin}/sitemap.xml\n`;
+  // Biarkan perayap membaca noindex dari halaman akun dan respons fungsi server.
+  return `User-agent: *\nDisallow: /berkas/\nDisallow: /media/\nSitemap: ${new URL(baseUrl).origin}/sitemap.xml\n`;
 }

@@ -45,10 +45,28 @@
 Uji integrasi memakai akun sintetis, PostgreSQL lokal dan Supabase Auth v2.198.0.
 Supabase Auth dikompilasi secara lokal dengan penyesuaian listener TCP Windows.
 Layanan ganti password memanggil Auth asli lewat HTTP dan RPC PostgreSQL lewat
-adapter uji. Klik formulir di browser, layanan PostgREST produksi, dan kegagalan
-jaringan sesudah Auth sukses belum diuji. Bukti mentah disimpan di folder uji
-lokal di luar repo. Akun sintetis sudah dibersihkan dan server uji telah berhenti.
+adapter uji. Layanan PostgREST produksi dan kegagalan jaringan sesudah Auth
+sukses belum diuji. Bukti mentah disimpan di folder uji lokal di luar repo.
 
 Migrasi dan aplikasi harus dirilis secara terkoordinasi saat penayangan disetujui.
 Kode dan migrasi masih lokal. Akun pengurus dan database produksi tidak disentuh.
 Cakupan uji peserta serta Hari 32C belum dimulai.
+
+
+## Penutupan uji klik di localhost
+
+| Pemeriksaan | Hasil |
+| --- | --- |
+| Login sebelum reset | Akun sintetis dapat membuka Bantuan pengurus pada 1440 × 900. |
+| Login dengan password sementara | Formulir wajib ganti terbuka dengan tujuan kembali ke Bantuan pengurus. Tidak ada geser samping pada 375 × 740 dan 1440 × 900. |
+| Simpan password pribadi | Hanif mengisi dan menyimpan di browser. Halaman Bantuan pengurus terbuka kembali, dialog hilang, dan konsol tab akhir mencatat 0 error. RPC penyelesaian mengembalikan sukses. |
+| Sesi pembanding sebelum reset | Status database aktif sebelum reset dan masuk ulang segera setelah reset. Refresh token lama ditolak Auth. Sesudah password pribadi disimpan, sesi pembanding tetap berstatus masuk ulang. |
+| Password sementara setelah selesai | Percobaan login ulang ditolak Auth. |
+
+Muat ulang pertama di tab lama sempat menghasilkan galat jaringan pada browser.
+Uji klik berlanjut dari tab lokal baru. Pencabutan sesi lama dibuktikan dengan
+sesi pembanding nyata lewat PostgreSQL dan Supabase Auth lokal. Uji ini memakai
+adapter REST lokal untuk menghubungkan aplikasi dengan database uji.
+
+Akun sintetis dan berkas password sementara sudah dibersihkan. Tab dan server
+uji ditutup. Produksi, push, dan Hari 32C tetap menunggu arahan.

@@ -4,7 +4,7 @@
 > Urutan baca: **file ini → bagian paling bawah `DEVLOG.md` → `docs/SCHEDULE.md`**.
 > File ini merangkum percakapan Hanif × Claude Code (29 Sep – 1 Okt 2026) supaya konteks tidak hilang
 > walau riwayat chat dipadatkan (auto-compact) atau pindah ke sesi baru.
-> Terakhir diperbarui: 2026-11-25 10:05 WIB — Hari 32B diimplementasikan dan diuji lokal. Password sementara dan sesi reset dijaga server/database. 171 unit, 18 PostgreSQL dan 14 Auth lokal lulus. Migrasi dan kode belum tayang; 32C menunggu arahan. Lihat docs/HARI-32B-REVIEW.md.
+> Terakhir diperbarui: 2026-11-25 10:40 WIB — Uji klik 32B selesai di localhost. Password sementara membuka formulir wajib ganti. Bantuan pengurus terbuka setelah simpan. Sesi lama tetap ditolak. Kode dan migrasi belum tayang. Hari 32C menunggu arahan. Lihat docs/HARI-32B-REVIEW.md.
 
 ---
 
@@ -195,8 +195,10 @@ katar-rw03` via Service Binding. Pages sebagai proxy, bukan redirect ke URL panj
 **25 November 2026 — Hari 32B selesai di lingkungan lokal:** password sementara
 acak, kewajiban ganti diperiksa server/database dan sesi sebelum reset ditolak.
 Build, TypeScript, 171 unit, 18 PostgreSQL dan 14 Auth lokal lulus. Akun sintetis
-dibersihkan dan server uji dihentikan. UI klik dan lingkungan cloud belum diuji.
-Bukti dan batas: `docs/HARI-32B-REVIEW.md`. Kode/migrasi belum ditayangkan.
+dibersihkan dan server uji dihentikan. Uji klik localhost lulus. Hanif menyimpan
+password akun sintetis dan kembali ke Bantuan pengurus. Sesi pembanding lama
+tetap ditolak. Bukti dan batas: `docs/HARI-32B-REVIEW.md`. Cloud belum diuji
+dan kode/migrasi belum ditayangkan.
 
 **25 November 2026 — Hari32A selesai untuk pemetaan saja:** source aplikasi tetap2237f97,
 branchrevisi; peta login/reset/wajibganti/peran dan14skenario tersedia di
@@ -575,8 +577,9 @@ checkpoint tetapmenunggu.
 ## 11. Rencana ke depan (ringkas)
 
 **Sesudah 32B (25 Nov):** siapkan koordinasi migrasi dan rilis saat diarahkan.
-Uji klik login → wajib ganti → kembali ke tujuan masih terbuka. Tunggu arahan
-Hanif untuk 32C; rencana 32D–32E, UAT peserta dan launching masih terpisah.
+Uji klik login → wajib ganti → kembali ke tujuan sudah selesai di localhost.
+Tunggu arahan Hanif untuk 32C. Rencana 32D–32E, UAT peserta dan launching
+masih terpisah.
 
 **Sesudah32A (25Nov):** hentikan pekerjaan pada pemetaan. Jika Hanif mengarahkan32B,
 prioritaskan penjagaan wajibganti di server, kekuatan generator, keputusan sesi

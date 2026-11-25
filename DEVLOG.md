@@ -2115,3 +2115,25 @@ integrasi cloud belum diuji.
 
 **Status:** implementasi dan QA terfokus selesai lokal. Tidak ada mutasi akun asli,
 push, deploy atau migrasi produksi. Hari 32C belum dimulai.
+
+
+## [2026-11-25 10:40 WIB] — Codex
+
+**Fase:** Penutupan uji klik Hari 32B.
+
+**Ringkasan:** akun sintetis membuka Bantuan pengurus sebelum reset. Password
+sementara mengantar ke formulir wajib ganti. Hanif menyimpan password baru
+melalui browser dan kembali ke Bantuan pengurus. RPC menyatakan selesai.
+Sesi pembanding lama ditolak segera setelah reset dan sesudah password baru
+disimpan. Refresh token lama serta login ulang dengan password sementara ditolak.
+
+**File berubah:** `docs/HARI-32B-REVIEW.md`, `docs/SCHEDULE.md`,
+`backupcontext.md`, dan section baru `DEVLOG.md` ini.
+
+**Catatan / dampak:** formulir diperiksa pada 375 × 740 dan 1440 × 900 tanpa
+geser samping. Galat jaringan pada muat ulang pertama ditangani dengan tab baru.
+Konsol tab akhir 0 error. PostgreSQL dan Auth berjalan di localhost melalui
+adapter uji. Akun sintetis, berkas password sementara, tab dan server uji bersih.
+
+**Status:** uji klik 32B selesai lokal. Kode tetap sama. Tanpa push, deploy,
+migrasi produksi, atau pengerjaan 32C.

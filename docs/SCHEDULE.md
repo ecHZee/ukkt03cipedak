@@ -633,5 +633,7 @@ Tidak mengubah aplikasi/akun/DB, menjalankan tes/build, push atau deploy. Dokume
 **Hari 32B (25 November 2026):** password sementara acak, penjagaan wajib ganti
 di server/database dan penolakan sesi lama setelah reset selesai di lingkungan
 lokal. Build, TypeScript, 171 unit, 18 PostgreSQL dan 14 Auth lokal lulus.
-[Review Hari 32B](HARI-32B-REVIEW.md) mencatat batas pengujian. Uji klik dan
-rilis produksi belum dilakukan. Hari 32C menunggu arahan.
+Uji klik localhost lulus dari login dengan password sementara sampai kembali
+ke Bantuan pengurus. Sesi pembanding lama tetap ditolak setelah password diganti.
+[Review Hari 32B](HARI-32B-REVIEW.md) mencatat bukti dan batas. Rilis produksi
+belum dilakukan. Hari 32C menunggu arahan.

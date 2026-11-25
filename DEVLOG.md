@@ -2137,3 +2137,27 @@ adapter uji. Akun sintetis, berkas password sementara, tab dan server uji bersih
 
 **Status:** uji klik 32B selesai lokal. Kode tetap sama. Tanpa push, deploy,
 migrasi produksi, atau pengerjaan 32C.
+
+
+## [2026-11-25 10:55 WIB] — Codex
+
+**Fase:** Hari 32C. QA fungsional otomatis dan pemeriksaan akses di localhost.
+
+**Ringkasan:** 171 unit dan 145 integrasi Auth/PostgREST/PostgreSQL lulus.
+Regresi SQL password/sesi 18 lulus. Build, TypeScript, dan lint lulus dengan
+7 peringatan bawaan. Pada Wrangler lokal, 26 pemeriksaan lulus, termasuk HTML
+lengkap 15 halaman, alur izin fungsi server, dokumen privat, dan bundel JS.
+Akun uji sintetis dan proses lokal sudah dibersihkan.
+
+**File berubah:** `docs/HARI-32C-REVIEW.md`, `docs/SCHEDULE.md`,
+`backupcontext.md`, dan section baru `DEVLOG.md` ini.
+
+**Catatan / dampak:** percobaan awal integrasi memakai token anonim fixture
+yang keliru, lalu diulang dengan JWT sintetis yang sah. Pengujian Storage
+dibatasi ke aturan metadata. Pada pembanding build langsung di Node, 26/27
+lulus dan `/admin` gagal membaca aliran HTML. Wrangler lokal lulus pada rute
+itu. Aturan noindex fungsi server belum mencakup awalan hasil build. Sampel
+penolakan akses tidak mengembalikan data privat dan memiliki `no-store`.
+
+**Status:** QA 32C lokal selesai. Tanpa perubahan kode, akun produksi, push,
+deploy, atau pengerjaan 32D.

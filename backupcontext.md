@@ -4,7 +4,7 @@
 > Urutan baca: **file ini → bagian paling bawah `DEVLOG.md` → `docs/SCHEDULE.md`**.
 > File ini merangkum percakapan Hanif × Claude Code (29 Sep – 1 Okt 2026) supaya konteks tidak hilang
 > walau riwayat chat dipadatkan (auto-compact) atau pindah ke sesi baru.
-> Terakhir diperbarui: 2026-11-25 10:40 WIB — Uji klik 32B selesai di localhost. Password sementara membuka formulir wajib ganti. Bantuan pengurus terbuka setelah simpan. Sesi lama tetap ditolak. Kode dan migrasi belum tayang. Hari 32C menunggu arahan. Lihat docs/HARI-32B-REVIEW.md.
+> Terakhir diperbarui: 2026-11-25 10:55 WIB — QA otomatis dan pemeriksaan akses Hari 32C selesai lokal. 171 unit, 145 integrasi, 18 regresi SQL, dan 26 Wrangler lokal lulus. Catatan noindex fungsi server dan render /admin di Node ada di docs/HARI-32C-REVIEW.md. Produksi belum disentuh dan 32D menunggu arahan.
 
 ---
 
@@ -191,6 +191,13 @@ katar-rw03` via Service Binding. Pages sebagai proxy, bukan redirect ke URL panj
 - Badge BPH (emas) & Penasihat (gelap) di tab Pengurus.
 
 ## 10. Status terakhir
+
+**25 November 2026 — Hari 32C selesai lokal:** 171 unit, 145 integrasi dengan
+Auth dan PostgREST lokal, 18 regresi SQL, dan 26 pemeriksaan Wrangler lulus.
+Pembanding Node: 26/27, galat aliran HTML pada `/admin` tidak muncul di Wrangler.
+Awalan fungsi server belum cocok dengan aturan `noindex`. Penolakan akses
+dan `no-store` terverifikasi pada sampel. Akun dan proses uji bersih.
+Lihat `docs/HARI-32C-REVIEW.md`. Kode dan produksi belum disentuh.
 
 **25 November 2026 — Hari 32B selesai di lingkungan lokal:** password sementara
 acak, kewajiban ganti diperiksa server/database dan sesi sebelum reset ditolak.
@@ -575,6 +582,10 @@ checkpoint tetapmenunggu.
 **Hari28 (26Okt, implementasi/QA teknis selesai):** Hari28 selesai untuk implementasi dan QA teknis: thumbnail online fe69487, tiga halaman info/privasi/ketentuan online b0b7d32; 136unit/13SEO/34HTTP+6HTTPbaru/18layoutbaru produksi lulus. Audit Cloudflare/B2/Supabase30objek/3.505.676byte. OAuth In production, scopeDrive.file,8secrets terenkripsi privat dan BACKUP_OBJECTS_ENABLED=true. Run manual40290636134 dan SQL40291146573→objekotomatis40291368220 sukses. Retensi live4aktif/tertuaSampah, simulasi gagal mempertahankan4, restore30hash cocok. Kodeprivat5dea296/30tes. Cronmingguan pertama sesudah aktivasi belum diamati (nominal1Nov01.00WIB). LCPmedian6,223detik/Q07, rotasi keyweb B2, restoreSupabasepenuh/ujianggota/HPfisik/WA/checkpoint masih terbuka. Bukti docs/HARI-28-REVIEW.md.
 
 ## 11. Rencana ke depan (ringkas)
+
+**Sesudah 32C (25 Nov):** temuan render Node dan arahan noindex fungsi server
+dicatat untuk ditinjau sebelum rilis. Hasil QA lokal belum mencakup runtime
+produksi, Storage HTTP/B2, dan UAT peserta. Tunggu arahan Hanif untuk 32D.
 
 **Sesudah 32B (25 Nov):** siapkan koordinasi migrasi dan rilis saat diarahkan.
 Uji klik login → wajib ganti → kembali ke tujuan sudah selesai di localhost.

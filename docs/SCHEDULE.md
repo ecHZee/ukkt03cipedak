@@ -621,3 +621,10 @@ terpenuhi pada dua batchberanda2,081/2,313detik danpembandingGaleri1,646/Penguru
 Arsip1,339. Outlier2,979/TBT1157ms dicatat, bukansemuarun/p75.171unit/32HTTP perorigin/
 20layoutprod/menu/filter/modal/konsol0lulus;metode13.6danhasilgagal tetapdicatat pada
 [laporan Q07](QA-Q07-PERFORMA.md). Hari32 belum dimulai; launch/checkpoint/main tetap menunggu.
+
+
+**Hari32A (25 November2026):** pemetaan login,reset,wajibganti,hak akun dan14skenario
+selesai; semua skenario **Belum diuji**.7tesmock lama hanya diinventaris. Temuan
+statis belum dianggap konfirmasi runtime/produksi. [Peta akun dan skenario](HARI-32A-PETA-AKUN.md).
+Tidak mengubah aplikasi/akun/DB, menjalankan tes/build, push atau deploy. Dokumen lokal;
+32B–32E belum dimulai dan Hari32 keseluruhan belum ditutup.

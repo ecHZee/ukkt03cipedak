@@ -2066,3 +2066,27 @@ otomasimingguan/retensi4/restoreSupabasepenuhbelum. Server/workerd/portuji/.dev.
 
 
 **Penutup target median lab Hari31 [2026-11-08 22:51 WIB]:** dcaaed9 deploysukses22:35:22WIB. Network mengonfirmasi InterLow/JakartaHigh. Dua batch3run beranda:2,413/1,933/2,081median2,081 dan2,979/2,262/2,313median2,313; range0,479/0,717s. Lima dari enamdi bawah2,5;run2,979tetapdicatat denganTBT1157ms/ performance69/longtasksimUnattributable1191ms. Penyebabbelumdiatribusikankekode/host; regresiinteraksiberikutnyatetapmemantau,bukanmenyembunyikanoutlier. Kodeidentik: Galeri1,646/1,586/2,735median1,646,Pengurus1,735/1,445/1,343median1,445, Arsip1,139/1,339/2,034median1,339.15runmobile0warning/a11ySEO100/CLSmax0,017859. Desktop1run1,032s/CLS0,003153/TBT0/perf90. Medianlabberulangdanpembandingterpenuhi; Q07ditutupuntukkriteriamedianlab,bukanjaminansetiaprun/p75/launch. Seluruhhasilgagal serta koreksialat13.5→13.6 tetap;laporanringkas docs/QA-Q07-PERFORMA.md.  171unit,tsc/build0,full lint0error7warningbawaan danlintfontterakhir0;133file/4nilai privat0temuan.32HTTPmasing-masingPages+Worker/no-store/gateway/hashfotoidentik; 20layoutproduksi4halaman×5lebar tanpaoverflow/1h1,filterArsip/reset/SPA, Galeri4→1→4/covereagerhigh/lainlazyLow/foto1/3→2/3/tutup,modalpengurus, menu/fokus/konsol0;375×740normal5,635/reduce5,857layar/foto1200/analitikpublik1. Semua server/tabQA/emulasi ditutup;dashboardCloudflare dipulihkan,screenshotprivat. HTMLinlinelebihbesar;cacheedgedingin/error/besar tetapgatewaydenganpemeriksaanaktif, no-store tetap. BukanbuktiCrUX/UAT44/HPfisik/QAkeamananmenyeluruh;Hari32belumdimulai. File dokumentasi diperbarui: QA-Q07-PERFORMA.md, HARI-31-REVIEW.md, backupcontext.md §10/11, SCHEDULE.md, PRA-LAUNCH-DAN-FORBIT.md, QA-HARI-01-17.md.
+
+
+## [2026-11-25 09:40 WIB] — Codex
+
+**Fase:** Hari32A: pemetaan akun dan skenario, sesuai batas arahan Hanif.
+**Ringkasan:** baca sumber login,akun server/fungsi/UI,popup,middleware,migrasi dan
+skrip/tes akun. Susun peta yang sudah ada,14skenario dengan statusBelum diuji dan
+4prioritas tindaklanjut. Inventaris7tesmock ketahanan akun tidak dijalankan.
+**File berubah:**
+- docs/HARI-32A-PETA-AKUN.md (baru)
+- backupcontext.md (tanggal,keputusan,status,rencana)
+- docs/SCHEDULE.md (status32A)
+- DEVLOG.md (sectionbaru ini; append-only)
+**Catatan / dampak:** sourcebasis2237f97/branchrevisi,workingtreeawalbersih.
+Temuanstatis: generator ruang pilihannya terbatas; kewajiban ganti/server perlu
+penguatan; sesi setelah reset belum dipastikan; jalurCLI berbeda urutan/errorhandling
+resetdashboard. Jangan menyamakan dengan bukti eksploit produksi. Catatan teknis
+rinci disimpan di folder induk _qa-hari32/2026-11-25/,tidak masukrepo publik.
+Verifikasi hanya dokumen/tautan/14IDstatus/diff/append-only; tidak mengeksekusi
+suiteunit/DB/browser,tidak membuka dashboard/rahasia atau mengubah akun/kode/DB/cloud.
+Tidak ada build/push/deploy; dokumentasi akan dicatat commitlokal agar tidak memicu
+Cloudflare. Tidak memulai32B–32E,memasang automasi,melakukan perbaikan atau meluluskan
+keamanan/UAT/launch. Sesi ini tidak memulai server/proses pengujian.
+**Status:** Selesai untuk32A (pemetaan saja); Hari32 keseluruhan belum selesai.

@@ -4,7 +4,7 @@
 > Urutan baca: **file ini → bagian paling bawah `DEVLOG.md` → `docs/SCHEDULE.md`**.
 > File ini merangkum percakapan Hanif × Claude Code (29 Sep – 1 Okt 2026) supaya konteks tidak hilang
 > walau riwayat chat dipadatkan (auto-compact) atau pindah ke sesi baru.
-> Terakhir diperbarui: 8 Nov 2026 22:51 WIB — Hari31/Q07 target median lab terpenuhi pada dcaaed9: beranda2,081/2,313detik dua batch; Galeri1,646/Pengurus1,445/Arsip1,339. Outlier2,979detik/TBT1157ms tetap dicatat.171unit/32HTTP per origin/20layout produksi lulus. Metode13.6/koreksi alat dan hasil lengkap docs/QA-Q07-PERFORMA.md. Hari32/checkpoint/main/launch belum dimulai.
+> Terakhir diperbarui: 2026-11-25 09:40 WIB — Hari32A selesai untuk pemetaan akun dan 14 skenario (belum diuji). Kode aplikasi tetap2237f97; 32B–32E belum dimulai. Temuan statis password/wajibganti/sesi/resetCLI dicatat tanpa perbaikan atau akses cloud. Tidak ada tes aplikasi/build/push/deploy. Lihat docs/HARI-32A-PETA-AKUN.md. Target median lab Q07 sebelumnya tetap, bukan bukti launch.
 
 ---
 
@@ -120,6 +120,8 @@ Dummy: 8 kegiatan + 6 berita (`npm run seed:dummy`, hapus: `-- --hapus`). Foto d
 
 ## 9. Riwayat keputusan & masukan penting
 
+- 25Nov: Hanif hanya mengizinkan Hari32A (pemetaan kondisi akun dan skenario uji). Jangan lanjut32B–32E. Tidak menjalankan tes aplikasi, mengubah akun/kode/DB, build, push atau deploy; dokumentasi disimpan lokal agar tidak memicu Cloudflare.
+
 - 8Nov: Hanif menyetujui mulaiHari31/Q07. Ekspansistorage diparkir; layananberbayarharustanpaCC,utamakansaldo/VA/QRIS/e-wallet,GPNlangsungbelumterbukti. Paket32QAfungsi+keamanan/penguatanpasswordacak→wajibganti;33SOPpermintaanakunprivat;35regresiotomatismenyeluruh. Tidakmeresetakun asli tanpa permintaanpemilik. Kelima paketbukanlima harikalender.
 
 - Klarifikasi28Okt setelah auditHari30: Hanif memilih target ekspansi100–200GB mediaaktif yang dipilah/diolah, bukan1TB atau seluruh mastermentah Drive. Penyedia/budget/aktivasi belum dipilih; tidak mengubah capRp0. Kapasitas backup ikut didesain untuk pertumbuhan.
@@ -189,6 +191,17 @@ katar-rw03` via Service Binding. Pages sebagai proxy, bukan redirect ke URL panj
 - Badge BPH (emas) & Penasihat (gelap) di tab Pengurus.
 
 ## 10. Status terakhir
+
+**25 November 2026 — Hari32A selesai untuk pemetaan saja:** source aplikasi tetap2237f97,
+branchrevisi; peta login/reset/wajibganti/peran dan14skenario tersedia di
+`docs/HARI-32A-PETA-AKUN.md`. Semua hasil skenario **Belum diuji**. Inventaris7tesmock
+ketahanan akun dibaca, tidak dijalankan. Catatan statis: ruang pilihan password
+sementara terbatas, keterikatan wajibganti di server perlu ditindaklanjuti, sesi
+setelah reset belum dibuktikan, resetCLI berbeda urutan/errorhandling dari dashboard.
+Rincian teknis lokal di luar repo publik: `_qa-hari32/2026-11-25/` pada folder induk.
+Tidak membuka dashboard/membaca rahasia, tidak akun/DB/cloudwrite, tidak perbaikan
+kode/migrasi/tes aplikasi/build/push/deploy. Hanya cek dokumen,tautan,diff,append-only.
+Dokumentasi lokal; Hari32 keseluruhan belum selesai dan32B–32E menunggu arahan.
 
 **8 November 2026 — penutup lanjutan Hari31:** dcaaed9 online/checksukses22:35:22WIB.
 Q07 targetmedianlab terpenuhi:beranda2,081/2,313detik dua batch,Galeri1,646/Pengurus1,445/
@@ -554,6 +567,13 @@ checkpoint tetapmenunggu.
 **Hari28 (26Okt, implementasi/QA teknis selesai):** Hari28 selesai untuk implementasi dan QA teknis: thumbnail online fe69487, tiga halaman info/privasi/ketentuan online b0b7d32; 136unit/13SEO/34HTTP+6HTTPbaru/18layoutbaru produksi lulus. Audit Cloudflare/B2/Supabase30objek/3.505.676byte. OAuth In production, scopeDrive.file,8secrets terenkripsi privat dan BACKUP_OBJECTS_ENABLED=true. Run manual40290636134 dan SQL40291146573→objekotomatis40291368220 sukses. Retensi live4aktif/tertuaSampah, simulasi gagal mempertahankan4, restore30hash cocok. Kodeprivat5dea296/30tes. Cronmingguan pertama sesudah aktivasi belum diamati (nominal1Nov01.00WIB). LCPmedian6,223detik/Q07, rotasi keyweb B2, restoreSupabasepenuh/ujianggota/HPfisik/WA/checkpoint masih terbuka. Bukti docs/HARI-28-REVIEW.md.
 
 ## 11. Rencana ke depan (ringkas)
+
+**Sesudah32A (25Nov):** hentikan pekerjaan pada pemetaan. Jika Hanif mengarahkan32B,
+prioritaskan penjagaan wajibganti di server, kekuatan generator, keputusan sesi
+setelah reset dan kesetaraan jalur terminal/dashboard. Gunakan14skenario pada
+`docs/HARI-32A-PETA-AKUN.md`; semua masihBelum diuji. Rancangan migrasi/implementasi,
+akun uji, pemeriksaan cloud, uji32C, rotasikey32D danpemulihan32E belum dimulai.
+Pekerjaan/testberat dipisah perbagian dengan batas sesi; tidak otomatis dilanjutkan.
 
 **Setelah penutup Q07 (8Nov22:51):** Hari31 targetmedianlab terpenuhi dengan outlier
 tercatat; **jangan mulai Hari32 otomatis**. Paket32 sesuai kesepakatan memuat QA

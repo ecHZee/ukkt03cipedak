@@ -51,3 +51,34 @@ test("SEC-14: preview URL nonaktif dan keep_vars tetap aktif", () => {
   assert.ok(/"preview_urls"\s*:\s*false/.test(sumber), "preview_urls harus false");
   assert.ok(/"keep_vars"\s*:\s*true/.test(sumber), "keep_vars harus true");
 });
+
+function versiTerkunci(lock, paket) {
+  const catatan = lock.matchAll(/\["((?:@[^/"]+\/)?[^@"]+)@([^"]+)"/g);
+  return [...new Set([...catatan].filter((entri) => entri[1] === paket).map((entri) => entri[2]))];
+}
+
+function minimal(versi, batas) {
+  if (!/^\d+\.\d+\.\d+$/.test(versi)) return false;
+  const nilai = versi.split(".").map(Number);
+  const minimum = batas.split(".").map(Number);
+  for (let i = 0; i < minimum.length; i++) {
+    if (nilai[i] !== minimum[i]) return nilai[i] > minimum[i];
+  }
+  return true;
+}
+
+test("SEC-01 dan SEC-04: versi runtime di bun.lock mencapai minimum perbaikan", () => {
+  const lock = baca("bun.lock");
+  for (const [paket, batas] of [
+    ["@tanstack/react-start", "1.168.60"],
+    ["@tanstack/start-server-core", "1.169.39"],
+    ["seroval", "1.6.8"],
+  ]) {
+    const versi = versiTerkunci(lock, paket);
+    assert.ok(versi.length > 0, paket + " tidak ada di bun.lock");
+    for (const v of versi) assert.ok(minimal(v, batas), paket + " " + v + " di bawah " + batas);
+  }
+  const seroval = versiTerkunci(lock, "seroval");
+  assert.equal(seroval.length, 1, "Ada lebih dari satu versi seroval");
+  assert.deepEqual(versiTerkunci(lock, "seroval-plugins"), seroval);
+});

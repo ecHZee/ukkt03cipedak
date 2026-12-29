@@ -53,7 +53,7 @@ if (existsSync(refFile)) {
   }
 }
 
-const result = spawnSync("npx", ["--yes", "supabase@2", ...args], {
+const result = spawnSync("npx", ["--yes", "supabase@2.122.1", ...args], {
   stdio: "inherit",
   shell: process.platform === "win32",
   env: { ...process.env, SUPABASE_ACCESS_TOKEN: token },

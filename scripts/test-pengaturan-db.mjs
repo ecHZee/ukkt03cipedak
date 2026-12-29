@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { envUji } from "./helpers/db-uji.mjs";
+import * as resetPassword from "../src/lib/reset-password.server.mjs";
+import { sqlLokal } from "./helpers/db-uji.mjs";
 import { buatFixtureKegiatan, bersihkanFixtureKegiatan } from "./helpers/fixture-kegiatan.mjs";
 import { muatTypescript } from "./helpers/muat-typescript.mjs";
-const e = envUji();
 let f,
   jumlah = 0;
 const objek = [];
@@ -16,27 +16,15 @@ async function uji(n, fn) {
   await fn();
   console.log(`Lolos ${++jumlah}: ${n}`);
 }
-async function sql(query) {
-  if (!e.SUPABASE_ACCESS_TOKEN) throw new Error("Koneksi SQL lokal belum tersedia.");
-  const r = await fetch(
-    "https://api.supabase.com/v1/projects/twmbcxjojknjtjwtntxr/database/query",
-    {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${e.SUPABASE_ACCESS_TOKEN}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({ query }),
-    },
-  );
-  if (!r.ok)
-    throw new Error(
-      `Transaksi uji SQL gagal (${r.status}); periksa assertion lokal tanpa mencetak data.`,
-    );
-  return r.json();
-}
 try {
   f = await buatFixtureKegiatan();
+  const { claims } = cek(await f.akun.bph.client.auth.getClaims());
+  const { sub, session_id } = claims;
+  const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+  if (sub !== f.akun.bph.id || !uuid.test(sub) || !uuid.test(session_id))
+    throw new Error("Konteks sesi fixture BPH tidak sah.");
+  const konteksBph = `begin; set local role authenticated;
+    select set_config('request.jwt.claims', '${JSON.stringify({ sub, session_id })}', true);`;
   const lib = await muatTypescript("src/lib/pengaturan-admin.ts");
   const s = await muatTypescript("src/services/pengaturan-admin.server.ts", {
     "@/integrations/supabase/client.server": { supabaseAdmin: f.admin },
@@ -45,6 +33,7 @@ try {
   const akun = await muatTypescript("src/services/akun.server.ts", {
     "@/integrations/supabase/client.server": { supabaseAdmin: f.admin },
     "@/constants/site": { DOMAIN_AKUN: "akun.katar-rw03.internal" },
+    "@/lib/reset-password.server.mjs": resetPassword,
   });
   const awal = cek(await f.admin.from("pengaturan").select("key,value,updated_at").order("key"));
   const ruang = await s.ruangPengaturan(f.akun.bph.client, f.akun.bph.id);
@@ -105,7 +94,7 @@ try {
   await uji(
     "SQL transaksi: simpan atomik, audit pelaku, CAS usang, tautan berbahaya, lalu ROLLBACK",
     async () => {
-      const query = `begin; set local role authenticated; select set_config('request.jwt.claim.sub','${f.akun.bph.id}',true);
+      const query = `${konteksBph}
  do $uji$ declare d jsonb := '${JSON.stringify({ ...d, "kontak.whatsapp": "6281234567890", pengumuman: { teks: "UJI TRANS K21", tautan: "/kegiatan", sampai: "2026-10-20" } }).replaceAll("'", "''")}'::jsonb; v jsonb; r jsonb; ditolak boolean; begin
  select jsonb_object_agg(key,to_jsonb(updated_at)) into v from public.pengaturan where key=any(array[${lib.KUNCI_SITUS.map((k) => `'${k}'`).join(",")}]);
  r:=public.simpan_pengaturan_situs(d,v);
@@ -115,7 +104,7 @@ try {
  ditolak:=false;begin perform public.simpan_pengaturan_situs(jsonb_set(d,'{sosmed.instagram}','"https://instagram.com@evil.invalid/"'),r);exception when others then ditolak:=true;end;if not ditolak then raise exception 'URL berbahaya lolos';end if;
  if (select value#>>'{}' from public.pengaturan where key='kontak.whatsapp')<>'6281234567890' then raise exception 'atomisitas gagal';end if;
  end $uji$; rollback;`;
-      await sql(query);
+      sqlLokal(query);
       assert.deepEqual(
         cek(await f.admin.from("pengaturan").select("key,value,updated_at").order("key")),
         awal,
@@ -173,7 +162,8 @@ try {
     "SQL transaksi: aset dipakai terlindung; pencabutan masuk antrean; ROLLBACK",
     async () => {
       const foto = { ...d["situs.tampilan"], logo: path };
-      await sql(`begin;set local role authenticated;select set_config('request.jwt.claim.sub','${f.akun.bph.id}',true);do $uji$ declare d jsonb:='${JSON.stringify({ ...d, "situs.tampilan": foto }).replaceAll("'", "''")}';v jsonb;r jsonb;begin
+      sqlLokal(`${konteksBph}
+  do $uji$ declare d jsonb:='${JSON.stringify({ ...d, "situs.tampilan": foto }).replaceAll("'", "''")}';v jsonb;r jsonb;begin
   select jsonb_object_agg(key,to_jsonb(updated_at)) into v from public.pengaturan where key=any(array[${lib.KUNCI_SITUS.map((k) => `'${k}'`).join(",")}]);r:=public.simpan_pengaturan_situs(d,v);
   if public.aset_situs_boleh_hapus('${path}') then raise exception 'aset aktif boleh dihapus';end if;
   r:=public.simpan_pengaturan_situs(jsonb_set(d,'{situs.tampilan,logo}','""'),r);

@@ -12,10 +12,11 @@
  * Aman dijalankan berulang; tidak menyentuh data asli.
  */
 import { createClient } from "@supabase/supabase-js";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { dataResetPassword, passwordSementara } from "../src/lib/reset-password.server.mjs";
 import { bersihkanRunDatabase } from "./helpers/bersihkan-run-db.mjs";
-import { envUji } from "./helpers/db-uji.mjs";
+import { envUji, sqlLokal } from "./helpers/db-uji.mjs";
+import { cocokPenolakan } from "./helpers/penolakan.mjs";
 
 const {
   SUPABASE_URL: URL,
@@ -42,12 +43,11 @@ async function harusBoleh(nama, aksi, syarat = (d) => d && (!Array.isArray(d) ||
   catat(nama, !error && syarat(data), error?.message ?? JSON.stringify(data)?.slice(0, 80));
   return data;
 }
-/** Harus gagal: error, atau tidak ada baris yang tersentuh/terlihat. */
-async function harusDitolak(nama, aksi) {
-  const { data, error, status } = await aksi();
-  const ditolak =
-    status !== 0 && (Boolean(error) || data == null || (Array.isArray(data) && data.length === 0));
-  catat(nama, ditolak, JSON.stringify(data)?.slice(0, 80));
+/** Harus gagal dengan alasan yang benar, bukan sekadar gagal. */
+async function harusDitolak(nama, harap, aksi) {
+  if (typeof aksi !== "function") throw new Error(`${nama}: kode penolakan belum diisi`);
+  const { lolos, nyata, harap: teks } = cocokPenolakan(await aksi(), harap);
+  catat(nama, lolos, `${nyata}, harusnya ${teks}`);
 }
 
 // ---------------------------------------------------------------- setup
@@ -112,7 +112,7 @@ async function tesBerita() {
   const Bk = akun.kabidB.client;
   const P = akun.bph.client;
 
-  await harusDitolak("Pengunjung (tanpa akun) tidak bisa membuat berita", () =>
+  await harusDitolak("Pengunjung (tanpa akun) tidak bisa membuat berita", "42501", () =>
     anon
       .from("berita")
       .insert({ judul: "x", slug: slug("anon") })
@@ -139,15 +139,15 @@ async function tesBerita() {
         .single(),
     (d) => d?.created_by === akun.kabidA.id,
   );
-  await harusDitolak("Kabid A tidak bisa membuat berita di bidang B", () =>
+  await harusDitolak("Kabid A tidak bisa membuat berita di bidang B", "42501", () =>
     A.from("berita")
       .insert({ judul: "x", slug: slug("lintas"), bidang_id: bidang.B })
       .select(),
   );
-  await harusDitolak("Pengunjung tidak bisa melihat draft", () =>
+  await harusDitolak("Pengunjung tidak bisa melihat draft", "baris=0", () =>
     anon.from("berita").select().eq("id", id),
   );
-  await harusDitolak("Kabid B tidak bisa melihat draft bidang A", () =>
+  await harusDitolak("Kabid B tidak bisa melihat draft bidang A", "baris=0", () =>
     Bk.from("berita").select().eq("id", id),
   );
   await harusBoleh("BPH bisa melihat draft semua bidang", () =>
@@ -167,19 +167,19 @@ async function tesBerita() {
   await harusBoleh("Kabid B bisa melihat berita terbit bidang A", () =>
     Bk.from("berita").select().eq("id", id),
   );
-  await harusDitolak("Kabid B tidak bisa mengubah berita bidang A", () =>
+  await harusDitolak("Kabid B tidak bisa mengubah berita bidang A", "baris=0", () =>
     Bk.from("berita").update({ judul: "Diubah B" }).eq("id", id).select(),
   );
-  await harusDitolak("Kabid B tidak bisa memindahkan berita A ke bidangnya", () =>
+  await harusDitolak("Kabid B tidak bisa memindahkan berita A ke bidangnya", "baris=0", () =>
     Bk.from("berita").update({ bidang_id: bidang.B }).eq("id", id).select(),
   );
-  await harusDitolak("Kabid A tidak bisa memindahkan beritanya ke bidang B", () =>
+  await harusDitolak("Kabid A tidak bisa memindahkan beritanya ke bidang B", "42501", () =>
     A.from("berita").update({ bidang_id: bidang.B }).eq("id", id).select(),
   );
-  await harusDitolak("Kabid B tidak bisa menghapus berita bidang A", () =>
+  await harusDitolak("Kabid B tidak bisa menghapus berita bidang A", "baris=0", () =>
     Bk.from("berita").delete().eq("id", id).select(),
   );
-  await harusDitolak("Pengunjung tidak bisa menghapus berita", () =>
+  await harusDitolak("Pengunjung tidak bisa menghapus berita", "baris=0", () =>
     anon.from("berita").delete().eq("id", id).select(),
   );
   await harusBoleh("BPH bisa mengubah berita bidang mana pun", () =>
@@ -191,7 +191,7 @@ async function tesBerita() {
       .select()
       .single(),
   );
-  await harusDitolak("Kabid A tidak bisa mengubah berita umum buatan BPH", () =>
+  await harusDitolak("Kabid A tidak bisa mengubah berita umum buatan BPH", "baris=0", () =>
     A.from("berita").update({ judul: "x" }).eq("id", umum?.id).select(),
   );
   await harusBoleh("Kabid A bisa menghapus beritanya sendiri", () =>
@@ -224,7 +224,7 @@ async function tesDokumen() {
   catat("Admin bidang melihat publik + anggota (tanpa BPH)", kabidB === "anggota,publik", kabidB);
   const bph = await lihat(P);
   catat("BPH melihat semua", bph === "anggota,bph,publik", bph);
-  await harusDitolak("Kabid tidak bisa membuat dokumen berakses BPH", () =>
+  await harusDitolak("Kabid tidak bisa membuat dokumen berakses BPH", "42501", () =>
     A.from("dokumen")
       .insert({ judul: "x", kategori: "lainnya", tahun: 2026, akses: "bph", bidang_id: bidang.A })
       .select(),
@@ -234,7 +234,7 @@ async function tesDokumen() {
       .insert({ ...dasar, judul: `lpj-kabid-${RUN}`, akses: "publik", kategori: "lpj-kegiatan" })
       .select(),
   );
-  await harusDitolak("Kabid tidak bisa menurunkan akses dokumen BPH jadi publik", () =>
+  await harusDitolak("Kabid tidak bisa menurunkan akses dokumen BPH jadi publik", "baris=0", () =>
     A.from("dokumen").update({ akses: "publik" }).eq("judul", `bph-${RUN}`).select(),
   );
 }
@@ -259,10 +259,10 @@ async function tesAlbumMedia() {
       })
       .select(),
   );
-  await harusDitolak("Pengunjung tidak melihat foto di album draft", () =>
+  await harusDitolak("Pengunjung tidak melihat foto di album draft", "baris=0", () =>
     anon.from("media").select().eq("album_id", album?.id),
   );
-  await harusDitolak("Kabid B tidak bisa menambah foto ke album bidang A", () =>
+  await harusDitolak("Kabid B tidak bisa menambah foto ke album bidang A", "42501", () =>
     akun.kabidB.client
       .from("media")
       .insert({ album_id: album?.id, bidang_id: bidang.A, jenis: "foto", storage_path: "x.webp" })
@@ -274,7 +274,7 @@ async function tesAlbumMedia() {
   await harusBoleh("Pengunjung melihat foto setelah album terbit", () =>
     anon.from("media").select().eq("album_id", album?.id),
   );
-  await harusDitolak("Link video wajib https", () =>
+  await harusDitolak("Link video wajib https", "23514", () =>
     P.from("media")
       .insert({
         album_id: album?.id,
@@ -311,7 +311,7 @@ async function tesKegiatan() {
       })
       .select(),
   );
-  await harusDitolak("Waktu selesai sebelum mulai ditolak", () =>
+  await harusDitolak("Waktu selesai sebelum mulai ditolak", "23514", () =>
     A.from("kegiatan")
       .insert({
         judul: "Salah Jam",
@@ -328,19 +328,19 @@ async function tesAkunDanAudit() {
   console.log("\n🔐 Akun & audit log");
   const A = akun.kabidA.client;
   const P = akun.bph.client;
-  await harusDitolak("Kabid tidak bisa menjadikan dirinya Super Admin", () =>
+  await harusDitolak("Kabid tidak bisa menjadikan dirinya Super Admin", "baris=0", () =>
     A.from("profiles").update({ role: "super_admin" }).eq("id", akun.kabidA.id).select(),
   );
-  await harusDitolak("Kabid tidak bisa melepas batas bidangnya", () =>
+  await harusDitolak("Kabid tidak bisa melepas batas bidangnya", "baris=0", () =>
     A.from("profiles").update({ bidang_id: null }).eq("id", akun.kabidA.id).select(),
   );
-  await harusDitolak("BPH tidak bisa membuat akun (khusus Super Admin/programmer)", () =>
+  await harusDitolak("BPH tidak bisa membuat akun (khusus Super Admin/programmer)", "42501", () =>
     P.from("profiles").insert({ id: akun.kabidB.id, nama_tampilan: "x", role: "admin" }).select(),
   );
-  await harusDitolak("BPH tidak bisa mengubah role akun lain", () =>
+  await harusDitolak("BPH tidak bisa mengubah role akun lain", "baris=0", () =>
     P.from("profiles").update({ role: "super_admin" }).eq("id", akun.kabidB.id).select(),
   );
-  await harusDitolak("Kabid tidak bisa membaca audit log", () =>
+  await harusDitolak("Kabid tidak bisa membaca audit log", "baris=0", () =>
     A.from("audit_log").select().limit(1),
   );
   await harusBoleh("BPH bisa membaca audit log", () => P.from("audit_log").select().limit(1));
@@ -354,6 +354,10 @@ async function tesAkunDanAudit() {
 // ---------------------------------------------------------------- storage
 const fileUji = []; // [bucket, path] untuk dibersihkan
 const WEBP = Buffer.from("RIFF\u0000\u0000\u0000\u0000WEBPVP8 ", "binary");
+const PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7l8AAAAASUVORK5CYII=",
+  "base64",
+);
 const PDF = Buffer.from("%PDF-1.4\n%uji\n", "utf8");
 
 async function unggahUji(client, bucket, path, isi, contentType) {
@@ -375,15 +379,35 @@ async function tesStorage() {
   await harusBoleh("Akun aktif boleh unggah foto profil sendiri", () =>
     unggahUji(A, "media", profilPath, WEBP, "image/webp"),
   );
+  await harusBoleh("Fallback canvas PNG diterima di folder profil sendiri", () =>
+    unggahUji(
+      A,
+      "media",
+      `profil/${akun.kabidA.id}/${RUN}-png.webp`,
+      new Blob([PNG], { type: "image/png" }),
+      "image/webp",
+    ),
+  );
+  await harusDitolak("Bucket media menolak Blob bertipe video/mp4", "storage-415", () =>
+    unggahUji(
+      A,
+      "media",
+      `profil/${akun.kabidA.id}/${RUN}-video.webp`,
+      new Blob([Buffer.from("uji")], { type: "video/mp4" }),
+      "video/mp4",
+    ),
+  );
   await admin.from("profiles").update({ aktif: false }).eq("id", akun.kabidA.id);
   try {
-    await harusDitolak("JWT akun nonaktif ditolak saat unggah foto profil", () =>
+    await harusDitolak("JWT akun nonaktif ditolak saat unggah foto profil", "storage-403", () =>
       unggahUji(A, "media", `profil/${akun.kabidA.id}/${RUN}-nonaktif.webp`, WEBP, "image/webp"),
     );
-    await harusDitolak("JWT akun nonaktif ditolak saat mengganti foto profil", () =>
-      A.storage.from("media").update(profilPath, WEBP, { contentType: "image/webp" }),
+    await harusDitolak(
+      "JWT akun nonaktif ditolak saat mengganti foto profil",
+      ["storage-403", "storage-404"],
+      () => A.storage.from("media").update(profilPath, WEBP, { contentType: "image/webp" }),
     );
-    await harusDitolak("JWT akun nonaktif tidak bisa hapus foto profil", () =>
+    await harusDitolak("JWT akun nonaktif tidak bisa hapus foto profil", "baris=0", () =>
       A.storage.from("media").remove([profilPath]),
     );
     const cek = await admin.storage.from("media").list(`profil/${akun.kabidA.id}`);
@@ -395,19 +419,19 @@ async function tesStorage() {
     await admin.from("profiles").update({ aktif: true }).eq("id", akun.kabidA.id);
   }
 
-  await harusDitolak("Pengunjung tidak bisa mengunggah foto", () =>
+  await harusDitolak("Pengunjung tidak bisa mengunggah foto", "storage-403", () =>
     unggahUji(anon, "media", `umum/${RUN}-anon.webp`, WEBP, "image/webp"),
   );
   await harusBoleh("Kabid A bisa mengunggah foto ke folder bidangnya", () =>
     unggahUji(A, "media", `${sA}/${RUN}-a.webp`, WEBP, "image/webp"),
   );
-  await harusDitolak("Kabid A tidak bisa mengunggah ke folder bidang B", () =>
+  await harusDitolak("Kabid A tidak bisa mengunggah ke folder bidang B", "storage-403", () =>
     unggahUji(A, "media", `${sB}/${RUN}-a.webp`, WEBP, "image/webp"),
   );
   await harusBoleh("Kabid A bisa mengunggah ke folder umum", () =>
     unggahUji(A, "media", `umum/${RUN}-a.webp`, WEBP, "image/webp"),
   );
-  await harusDitolak("File selain gambar/video ditolak di bucket media", () =>
+  await harusDitolak("File selain gambar/video ditolak di bucket media", "storage-415", () =>
     unggahUji(A, "media", `${sA}/${RUN}-a.txt`, Buffer.from("halo"), "text/plain"),
   );
   const url = anon.storage.from("media").getPublicUrl(`${sA}/${RUN}-a.webp`).data.publicUrl;
@@ -421,7 +445,7 @@ async function tesStorage() {
   await harusBoleh("Kabid A bisa mengunggah dokumen internal bidangnya", () =>
     unggahUji(A, "dokumen-internal", `${sA}/${RUN}.pdf`, PDF, "application/pdf"),
   );
-  await harusDitolak("Kabid A tidak bisa mengunggah ke folder internal BPH", () =>
+  await harusDitolak("Kabid A tidak bisa mengunggah ke folder internal BPH", "storage-403", () =>
     unggahUji(A, "dokumen-internal", `bph/${RUN}-a.pdf`, PDF, "application/pdf"),
   );
   await harusBoleh("BPH bisa mengunggah ke folder internal BPH", () =>
@@ -431,10 +455,10 @@ async function tesStorage() {
     "Pengurus lain (Kabid B) bisa membuka dokumen internal bidang A (link sementara)",
     () => Bk.storage.from("dokumen-internal").createSignedUrl(`${sA}/${RUN}.pdf`, 60),
   );
-  await harusDitolak("Kabid tidak bisa membuka dokumen internal BPH", () =>
+  await harusDitolak("Kabid tidak bisa membuka dokumen internal BPH", "storage-404", () =>
     A.storage.from("dokumen-internal").createSignedUrl(`bph/${RUN}.pdf`, 60),
   );
-  await harusDitolak("Pengunjung tidak bisa membuka dokumen internal", () =>
+  await harusDitolak("Pengunjung tidak bisa membuka dokumen internal", "storage-404", () =>
     anon.storage.from("dokumen-internal").createSignedUrl(`${sA}/${RUN}.pdf`, 60),
   );
   const bocor = await fetch(
@@ -450,18 +474,18 @@ async function tesAnggota() {
   const A = akun.kabidA.client;
   const Bk = akun.kabidB.client;
 
-  await harusDitolak("Anggota tanpa izin tidak bisa membuat berita", () =>
+  await harusDitolak("Anggota tanpa izin tidak bisa membuat berita", "42501", () =>
     G.from("berita")
       .insert({ judul: "x", slug: slug("g-tanpa-izin"), bidang_id: bidang.A })
       .select(),
   );
-  await harusDitolak("Kabid B tidak bisa memberi izin ke anggota bidang A", () =>
+  await harusDitolak("Kabid B tidak bisa memberi izin ke anggota bidang A", "42501", () =>
     Bk.rpc("atur_izin_kontribusi", { p_profil: akun.anggotaA.id, p_izin: true }).then((r) => ({
       data: r.error ? null : [1],
       error: r.error,
     })),
   );
-  await harusDitolak("Anggota tidak bisa memberi izin ke dirinya sendiri", () =>
+  await harusDitolak("Anggota tidak bisa memberi izin ke dirinya sendiri", "42501", () =>
     G.rpc("atur_izin_kontribusi", { p_profil: akun.anggotaA.id, p_izin: true }).then((r) => ({
       data: r.error ? null : [1],
       error: r.error,
@@ -479,12 +503,12 @@ async function tesAnggota() {
       .select()
       .single(),
   );
-  await harusDitolak("Anggota berizin tidak bisa membuat di bidang lain", () =>
+  await harusDitolak("Anggota berizin tidak bisa membuat di bidang lain", "42501", () =>
     G.from("berita")
       .insert({ judul: "x", slug: slug("g-lintas"), bidang_id: bidang.B })
       .select(),
   );
-  await harusDitolak("Anggota tidak bisa langsung menerbitkan", () =>
+  await harusDitolak("Anggota tidak bisa langsung menerbitkan", "42501", () =>
     G.from("berita")
       .insert({ judul: "x", slug: slug("g-terbit"), bidang_id: bidang.A, status: "terbit" })
       .select(),
@@ -492,7 +516,7 @@ async function tesAnggota() {
   await harusBoleh("Anggota bisa mengajukan review", () =>
     G.from("berita").update({ status: "review" }).eq("id", draft?.id).select(),
   );
-  await harusDitolak("Anggota tidak bisa menerbitkan draftnya", () =>
+  await harusDitolak("Anggota tidak bisa menerbitkan draftnya", "42501", () =>
     G.from("berita").update({ status: "terbit" }).eq("id", draft?.id).select(),
   );
   await harusBoleh(
@@ -500,16 +524,18 @@ async function tesAnggota() {
     () => A.from("berita").update({ status: "terbit" }).eq("id", draft?.id).select().single(),
     (d) => d?.status === "terbit" && d?.disetujui_oleh === akun.kabidA.id,
   );
-  await harusDitolak("Anggota tidak bisa mengubah berita yang sudah terbit", () =>
+  await harusDitolak("Anggota tidak bisa mengubah berita yang sudah terbit", "baris=0", () =>
     G.from("berita").update({ judul: "diam-diam" }).eq("id", draft?.id).select(),
   );
-  await harusDitolak("Anggota tidak bisa menghapus berita yang sudah terbit", () =>
+  await harusDitolak("Anggota tidak bisa menghapus berita yang sudah terbit", "baris=0", () =>
     G.from("berita").delete().eq("id", draft?.id).select(),
   );
-  await harusBoleh("Anggota berizin bisa mengunggah foto ke folder bidangnya", () =>
-    unggahUji(G, "media", `${slug("a")}/${RUN}-g.webp`, WEBP, "image/webp"),
+  await harusDitolak(
+    "Anggota berizin tidak mengunggah foto ke folder bidangnya",
+    "storage-403",
+    () => unggahUji(G, "media", `${slug("a")}/${RUN}-g.webp`, WEBP, "image/webp"),
   );
-  await harusDitolak("Anggota tidak bisa mengunggah ke folder umum", () =>
+  await harusDitolak("Anggota tidak bisa mengunggah ke folder umum", "storage-403", () =>
     unggahUji(G, "media", `umum/${RUN}-g.webp`, WEBP, "image/webp"),
   );
   await harusBoleh("Kabid A bisa mencabut izin kontribusi", () =>
@@ -518,7 +544,7 @@ async function tesAnggota() {
       error: r.error,
     })),
   );
-  await harusDitolak("Setelah izin dicabut, anggota tidak bisa membuat draft lagi", () =>
+  await harusDitolak("Setelah izin dicabut, anggota tidak bisa membuat draft lagi", "42501", () =>
     G.from("berita")
       .insert({ judul: "x", slug: slug("g-dicabut"), bidang_id: bidang.A })
       .select(),
@@ -532,10 +558,12 @@ async function tesAnggota() {
       p_hp: "081234567890",
     }).then((r) => ({ data: r.error ? null : [1], error: r.error })),
   );
-  await harusDitolak("Anggota tidak bisa langsung mengubah role/izin di tabel profiles", () =>
-    G.from("profiles").update({ izin_kontribusi: true }).eq("id", akun.anggotaA.id).select(),
+  await harusDitolak(
+    "Anggota tidak bisa langsung mengubah role/izin di tabel profiles",
+    "baris=0",
+    () => G.from("profiles").update({ izin_kontribusi: true }).eq("id", akun.anggotaA.id).select(),
   );
-  await harusDitolak("Anggota tidak bisa melihat akun orang lain", () =>
+  await harusDitolak("Anggota tidak bisa melihat akun orang lain", "baris=0", () =>
     G.from("profiles").select().eq("id", akun.kabidA.id),
   );
   await harusBoleh(
@@ -543,7 +571,7 @@ async function tesAnggota() {
     () => A.from("profiles").select("no_hp").eq("id", akun.anggotaA.id),
     (d) => d?.[0]?.no_hp === "081234567890",
   );
-  await harusDitolak("Kabid B tidak bisa melihat kontak anggota bidang A", () =>
+  await harusDitolak("Kabid B tidak bisa melihat kontak anggota bidang A", "baris=0", () =>
     Bk.from("profiles").select("no_hp").eq("id", akun.anggotaA.id),
   );
   const kontakPublik = await anon.from("profiles").select("no_hp").eq("id", akun.anggotaA.id);
@@ -622,8 +650,10 @@ async function tesGaleriB2() {
   const a = await harusBoleh("Kabid membuat album melalui RPC atomik", async () =>
     simpan(A, { ...form, slug: slug("h19-kabid") }),
   );
-  await harusDitolak("Tamu tidak dapat memanggil simpan album", async () => simpan(anon, form));
-  await harusDitolak("Anggota tanpa kontribusi tidak dapat membuat album", async () =>
+  await harusDitolak("Tamu tidak dapat memanggil simpan album", "42501", async () =>
+    simpan(anon, form),
+  );
+  await harusDitolak("Anggota tanpa kontribusi tidak dapat membuat album", "42501", async () =>
     simpan(G, form),
   );
   await admin.from("profiles").update({ izin_kontribusi: true }).eq("id", akun.anggotaA.id);
@@ -646,7 +676,7 @@ async function tesGaleriB2() {
     caption: "UJI foto",
   };
   const reserve = (c, data) => c.rpc("reservasi_galeri", { p_data: data });
-  await harusDitolak("Kontributor tidak menyisipkan foto ke album Kabid se-bidang", () =>
+  await harusDitolak("Kontributor tidak menyisipkan foto ke album Kabid se-bidang", "42501", () =>
     G.from("media")
       .insert({
         album_id: a.id,
@@ -656,14 +686,16 @@ async function tesGaleriB2() {
       })
       .select(),
   );
-  await harusDitolak("Kontributor tidak mencadangkan unggahan pada album orang lain", () =>
+  await harusDitolak("Kontributor tidak mencadangkan unggahan pada album orang lain", "42501", () =>
     reserve(G, { ...d, album_id: a.id }),
   );
-  await harusDitolak("Kabid lintas bidang tidak dapat mencadangkan unggahan", () => reserve(B, d));
-  await harusDitolak("Reservasi menolak hash tidak valid", () =>
+  await harusDitolak("Kabid lintas bidang tidak dapat mencadangkan unggahan", "42501", () =>
+    reserve(B, d),
+  );
+  await harusDitolak("Reservasi menolak hash tidak valid", "23514", () =>
     reserve(G, { ...d, hash_sumber: "palsu" }),
   );
-  await harusDitolak("Reservasi menolak foto melebihi 20 MB", () =>
+  await harusDitolak("Reservasi menolak foto melebihi 20 MB", "23514", () =>
     reserve(G, { ...d, ukuran_bytes: 21 * 1024 * 1024 }),
   );
   const u = await harusBoleh(
@@ -676,13 +708,13 @@ async function tesGaleriB2() {
     () => reserve(G, d),
     (r) => r.id === u.id,
   );
-  await harusDitolak("Browser tidak dapat menandai sendiri verifikasi selesai", () =>
+  await harusDitolak("Browser tidak dapat menandai sendiri verifikasi selesai", "42501", () =>
     G.from("galeri_unggahan").update({ status: "siap" }).eq("id", u.id).select(),
   );
-  await harusDitolak("Finalisasi sebelum verifikasi server ditolak", () =>
+  await harusDitolak("Finalisasi sebelum verifikasi server ditolak", "42501", () =>
     G.rpc("selesaikan_galeri", { p_id: u.id }),
   );
-  await harusDitolak("Media dengan path B2 palsu ditolak walaupun hak album benar", () =>
+  await harusDitolak("Media dengan path B2 palsu ditolak walaupun hak album benar", "42501", () =>
     G.from("media")
       .insert({
         album_id: g.id,
@@ -693,7 +725,7 @@ async function tesGaleriB2() {
       .select(),
   );
   await admin.from("galeri_unggahan").update({ status: "siap" }).eq("id", u.id);
-  await harusDitolak("Pengelola lain tidak dapat finalisasi reservasi orang", () =>
+  await harusDitolak("Pengelola lain tidak dapat finalisasi reservasi orang", "42501", () =>
     A.rpc("selesaikan_galeri", { p_id: u.id }),
   );
   await harusBoleh(
@@ -711,19 +743,19 @@ async function tesGaleriB2() {
     (await admin.from("media").select("id").eq("album_id", g.id)).data.length === 1 &&
       (await versi(g.id)).cover_id === u.id,
   );
-  await harusDitolak("Path final media tidak dapat diganti langsung", () =>
+  await harusDitolak("Path final media tidak dapat diganti langsung", "42501", () =>
     G.from("media")
       .update({ storage_path: "b2:" + u.final_path.replace(/\.webp$/, "_thumb.webp") })
       .eq("id", u.id)
       .select(),
   );
-  await harusDitolak("Sampul lintas album ditolak pada tabel langsung", () =>
+  await harusDitolak("Sampul lintas album ditolak pada tabel langsung", "P0001", () =>
     A.from("album").update({ cover_id: u.id }).eq("id", a.id).select(),
   );
-  await harusDitolak("Bidang album berisi media dikunci", () =>
+  await harusDitolak("Bidang album berisi media dikunci", "P0001", () =>
     admin.from("album").update({ bidang_id: bidang.B }).eq("id", g.id).select(),
   );
-  await harusDitolak("Tautan asli di luar Drive ditolak database", async () =>
+  await harusDitolak("Tautan asli di luar Drive ditolak database", "23514", async () =>
     simpan(G, {
       ...form,
       id: g.id,
@@ -731,7 +763,7 @@ async function tesGaleriB2() {
       gdrive_url: "https://evil.invalid/drive",
     }),
   );
-  await harusDitolak("Versi album basi ditolak", async () =>
+  await harusDitolak("Versi album basi ditolak", "P0021", async () =>
     simpan(G, { ...form, id: g.id, versi: g.updated_at }),
   );
   const aksi = async (c, aksi, extra = {}) =>
@@ -747,14 +779,14 @@ async function tesGaleriB2() {
   const emb = (
     await admin.from("media").select("id").eq("album_id", g.id).eq("jenis", "embed").single()
   ).data;
-  await harusDitolak("Sampul video ditolak", () => aksi(G, "cover", { media_id: emb.id }));
+  await harusDitolak("Sampul video ditolak", "P0001", () => aksi(G, "cover", { media_id: emb.id }));
   await harusBoleh("Urutan media dapat diubah", () => aksi(G, "naik", { media_id: emb.id }));
   catat(
     "Urutan tetap tersimpan setelah query ulang",
     (await admin.from("media").select("id").eq("album_id", g.id).order("urutan")).data[0].id ===
       emb.id,
   );
-  await harusDitolak("Kontributor tidak dapat menerbitkan album", async () =>
+  await harusDitolak("Kontributor tidak dapat menerbitkan album", "42501", async () =>
     simpan(G, await meta(g.id, { status: "terbit" })),
   );
   await harusBoleh("Kontributor mengajukan review album", async () =>
@@ -770,20 +802,20 @@ async function tesGaleriB2() {
     () => anon.from("media").select("id").eq("album_id", g.id),
     (r) => r.length === 2,
   );
-  await harusDitolak("Kontributor tidak mengubah media album terbit", () =>
+  await harusDitolak("Kontributor tidak mengubah media album terbit", "baris=0", () =>
     G.from("media").update({ caption: "ditolak" }).eq("id", u.id).select(),
   );
-  await harusDitolak("Unggahan baru ke album terbit ditolak", () =>
+  await harusDitolak("Unggahan baru ke album terbit ditolak", "42501", () =>
     reserve(A, { ...d, hash_sumber: "2".repeat(64) }),
   );
   await harusBoleh("Kabid menarik album ke draf", async () =>
     simpan(A, await meta(g.id, { status: "draft" })),
   );
-  await harusDitolak("Publik tidak melihat media setelah penarikan", () =>
+  await harusDitolak("Publik tidak melihat media setelah penarikan", "baris=0", () =>
     anon.from("media").select("id").eq("album_id", g.id),
   );
   await admin.from("profiles").update({ aktif: false }).eq("id", akun.kabidA.id);
-  await harusDitolak("JWT akun yang dinonaktifkan tidak mengelola album", async () =>
+  await harusDitolak("JWT akun yang dinonaktifkan tidak mengelola album", "42501", async () =>
     simpan(A, await meta(a.id)),
   );
   await admin.from("profiles").update({ aktif: true }).eq("id", akun.kabidA.id);
@@ -807,7 +839,7 @@ async function tesHari20() {
   await harusBoleh("Kabid mengunggah PDF ke namespace arsip milik sendiri", () =>
     unggahUji(A, "dokumen-internal", path, PDF, "application/pdf"),
   );
-  await harusDitolak("Kabid tidak mengunggah arsip atas nama akun lain", () =>
+  await harusDitolak("Kabid tidak mengunggah arsip atas nama akun lain", "storage-403", () =>
     unggahUji(
       A,
       "dokumen-internal",
@@ -837,32 +869,38 @@ async function tesHari20() {
     const r = await row();
     return simpan(c, { ...r, versi: r.updated_at, ...delta });
   };
-  await harusDitolak("Draf arsip tidak terbaca anonim", () =>
+  await harusDitolak("Draf arsip tidak terbaca anonim", "baris=0", () =>
     anon.from("dokumen").select("id").eq("id", d.id),
   );
-  await harusDitolak("Storage draf tidak dapat ditandatangani Kabid bidang lain", () =>
-    B.storage.from("dokumen-internal").createSignedUrl(path, 60),
+  await harusDitolak(
+    "Storage draf tidak dapat ditandatangani Kabid bidang lain",
+    "storage-404",
+    () => B.storage.from("dokumen-internal").createSignedUrl(path, 60),
   );
-  await harusDitolak("PDF terdaftar tidak dapat dihapus langsung melalui Storage", () =>
+  await harusDitolak("PDF terdaftar tidak dapat dihapus langsung melalui Storage", "baris=0", () =>
     A.storage.from("dokumen-internal").remove([path]),
   );
-  await harusDitolak("PDF arsip tidak dapat ditimpa di tempat", () =>
-    A.storage.from("dokumen-internal").update(path, PDF, { contentType: "application/pdf" }),
+  await harusDitolak(
+    "PDF arsip tidak dapat ditimpa di tempat",
+    ["storage-403", "storage-404"],
+    () => A.storage.from("dokumen-internal").update(path, PDF, { contentType: "application/pdf" }),
   );
-  await harusDitolak("Kabid tidak dapat menyunting arsip lintas bidang via RPC", () =>
+  await harusDitolak("Kabid tidak dapat menyunting arsip lintas bidang via RPC", "42501", () =>
     edit(B, { judul: "mencoba" }),
   );
-  await harusDitolak("Versi dokumen lama ditolak RPC", () =>
+  await harusDitolak("Versi dokumen lama ditolak RPC", "P0021", () =>
     edit(A, { versi: "2020-01-01T00:00:00Z" }),
   );
-  await harusDitolak("Kabid tidak dapat menetapkan akses BPH", () => edit(A, { akses: "bph" }));
+  await harusDitolak("Kabid tidak dapat menetapkan akses BPH", "42501", () =>
+    edit(A, { akses: "bph" }),
+  );
   await harusBoleh("BPH mengubah akses PDF menjadi BPH", () =>
     edit(P, { akses: "bph", status: "terbit" }),
   );
-  await harusDitolak("Pemilik unggahan yang bukan BPH tidak membaca PDF BPH", () =>
+  await harusDitolak("Pemilik unggahan yang bukan BPH tidak membaca PDF BPH", "storage-404", () =>
     A.storage.from("dokumen-internal").createSignedUrl(path, 60),
   );
-  await harusDitolak("Pemilik tetap tidak bisa menghapus berkas BPH tersembunyi", () =>
+  await harusDitolak("Pemilik tetap tidak bisa menghapus berkas BPH tersembunyi", "baris=0", () =>
     A.storage.from("dokumen-internal").remove([path]),
   );
   await harusBoleh("BPH dapat membuka PDF BPH", () =>
@@ -874,20 +912,20 @@ async function tesHari20() {
   await harusBoleh("Pengurus bidang lain membaca dokumen anggota yang terbit", () =>
     B.storage.from("dokumen-internal").createSignedUrl(path, 60),
   );
-  await harusDitolak("Anonim tetap tidak mendapat signed URL bucket privat", () =>
+  await harusDitolak("Anonim tetap tidak mendapat signed URL bucket privat", "storage-404", () =>
     anon.storage.from("dokumen-internal").createSignedUrl(path, 60),
   );
   await harusBoleh("BPH menarik arsip menjadi draf", () => edit(P, { status: "draft" }));
-  await harusDitolak("Setelah ditarik, pembaca lain tidak memperoleh URL baru", () =>
+  await harusDitolak("Setelah ditarik, pembaca lain tidak memperoleh URL baru", "storage-404", () =>
     B.storage.from("dokumen-internal").createSignedUrl(path, 60),
   );
   const pid = pengurusUji.at(-1);
   let p = (await admin.from("pengurus").select("*").eq("id", pid).single()).data;
   const saveP = (c, v) => c.rpc("simpan_pengurus_admin", { p_data: v });
-  await harusDitolak("Kabid ditolak RPC kelola pengurus", () =>
+  await harusDitolak("Kabid ditolak RPC kelola pengurus", "42501", () =>
     saveP(A, { ...p, versi: p.updated_at, nama: "Tidak boleh" }),
   );
-  await harusDitolak("Sunting pengurus dengan versi lama ditolak", () =>
+  await harusDitolak("Sunting pengurus dengan versi lama ditolak", "P0021", () =>
     saveP(P, { ...p, versi: "2020-01-01T00:00:00Z" }),
   );
   await harusBoleh("BPH menonaktifkan pengurus melalui RPC", () =>
@@ -900,13 +938,13 @@ async function tesHari20() {
     "Menonaktifkan pengurus menonaktifkan akun dan menurunkan role",
     akunJ?.aktif === false && akunJ?.role === "anggota",
   );
-  await harusDitolak("Pengurus nonaktif tidak dikirim ke anonim", () =>
+  await harusDitolak("Pengurus nonaktif tidak dikirim ke anonim", "baris=0", () =>
     anon.from("pengurus").select("id").eq("id", pid),
   );
   await harusBoleh("BPH tetap melihat pengurus nonaktif untuk administrasi", () =>
     P.from("pengurus").select("id").eq("id", pid),
   );
-  await harusDitolak("JWT lama akun nonaktif tidak menulis kegiatan", () =>
+  await harusDitolak("JWT lama akun nonaktif tidak menulis kegiatan", "42501", () =>
     akun.anggotaJ.client
       .from("kegiatan")
       .insert({ judul: "UJI lama", slug: slug("h20-nonaktif") })
@@ -921,7 +959,7 @@ async function tesHari20() {
     (await admin.from("profiles").select("aktif").eq("id", akun.anggotaJ.id).single()).data
       ?.aktif === false,
   );
-  await harusDitolak("Pengurus terkait akun tidak dihapus langsung", () =>
+  await harusDitolak("Pengurus terkait akun tidak dihapus langsung", "23514", () =>
     P.from("pengurus").delete().eq("id", pid).select(),
   );
 }
@@ -936,24 +974,431 @@ async function tesHari21() {
   await harusBoleh("Publik membaca tampilan situs", () =>
     anon.from("pengaturan").select("key").eq("key", "situs.tampilan"),
   );
-  await harusDitolak("BPH tidak melewati RPC dengan update langsung", () =>
+  await harusDitolak("BPH tidak melewati RPC dengan update langsung", "baris=0", () =>
     P.from("pengaturan").update({ value: "UJI" }).eq("key", "kontak.whatsapp").select(),
   );
-  await harusDitolak("Anon tidak menyimpan pengaturan", () =>
+  await harusDitolak("Anon tidak menyimpan pengaturan", "42501", () =>
     anon.rpc("simpan_pengaturan_situs", { p_data: {}, p_versi: {} }),
   );
-  await harusDitolak("Kabid tidak menyimpan pengaturan via RPC", () =>
+  await harusDitolak("Kabid tidak menyimpan pengaturan via RPC", "42501", () =>
     A.rpc("simpan_pengaturan_situs", { p_data: {}, p_versi: {} }),
   );
-  await harusDitolak("BPH tidak menyimpan payload/versi kosong", () =>
+  await harusDitolak("BPH tidak menyimpan payload/versi kosong", "P0001", () =>
     P.rpc("simpan_pengaturan_situs", { p_data: {}, p_versi: {} }),
   );
-  await harusDitolak("Kabid tidak membaca antrean aset situs", () =>
+  await harusDitolak("Kabid tidak membaca antrean aset situs", "baris=0", () =>
     A.from("aset_situs_sampah").select(),
   );
-  await harusDitolak("BPH tidak menyisipkan audit palsu", () =>
+  await harusDitolak("BPH tidak menyisipkan audit palsu", "42501", () =>
     P.from("audit_log").insert({ tabel: "pengaturan", aksi: "UPDATE" }).select(),
   );
+}
+
+const TAHAP = 3; // Naikkan jadi 7 setelah 7C dan 7F selesai.
+const RPC_ANON_DISETUJUI = []; // Diisi di 7F dari matriks yang disetujui, bukan dari hasil tes.
+const tertunda = [];
+async function mulaiTahap(tahap, nama, aksi) {
+  if (TAHAP >= tahap) return aksi();
+  tertunda.push(nama);
+  console.log(`  ⏭️ ${nama}: menunggu Tahap ${tahap}`);
+}
+/** Persiapan wajib berhasil. Kalau gagal, skenarionya tidak berarti apa-apa. */
+async function siapkan(nama, kueri) {
+  const { data, error } = await kueri;
+  if (error || !data) throw new Error(`persiapan ${nama}: ${error?.message ?? "kosong"}`);
+  return data;
+}
+
+/** Semua RPC aplikasi, dengan isian yang sah supaya yang menolak benar-benar pagar aksesnya. */
+function panggilanRpc() {
+  const acak = randomUUID();
+  const album = { judul: "UJI", slug: slug("neg-rpc"), bidang_id: bidang.A, status: "draft" };
+  const unggahan = {
+    album_id: acak,
+    hash_sumber: "9".repeat(64),
+    jenis: "foto",
+    mime: "image/webp",
+    ukuran_bytes: 100,
+    thumb_bytes: 50,
+    lebar: 100,
+    tinggi: 100,
+  };
+  const dokumen = { judul: "UJI", kategori: "lainnya", tahun: 2026, bidang_id: bidang.A };
+  return [
+    ["atur_izin_kontribusi", { p_profil: akun.anggotaA.id, p_izin: true }],
+    ["atur_media_album", { p_data: { album_id: acak, aksi: "bersihkan" } }],
+    ["reservasi_galeri", { p_data: unggahan }],
+    ["selesaikan_galeri", { p_id: acak }],
+    ["simpan_album_admin", { p_data: album }],
+    ["simpan_berita_admin", { p_data: { ...album, pinned: false } }],
+    ["simpan_dokumen_admin", { p_data: { ...dokumen, akses: "anggota", status: "draft" } }],
+    ["simpan_pengaturan_situs", { p_data: {}, p_versi: {} }],
+    ["simpan_pengurus_admin", { p_data: { nama: "UJI" } }],
+    ["ubah_foto_saya", { p_foto_path: null, p_izin: false }],
+    ["ubah_profil_saya", { p_nama: "UJI", p_email: "", p_hp: "" }],
+    ["selesaikan_password_terverifikasi", { p_id: akun.anggotaA.id, p_sesi: acak, p_reset: "uji" }],
+  ];
+}
+const TABEL = [
+  "album",
+  "arsip_sampah",
+  "aset_situs_sampah",
+  "audit_log",
+  "berita",
+  "bidang",
+  "dokumen",
+  "galeri_unggahan",
+  "kegiatan",
+  "media",
+  "pengaturan",
+  "pengurus",
+  "periode",
+  "profiles",
+];
+
+async function tesNegatif() {
+  console.log("\n🚫 Dua belas skenario negatif");
+  const G = akun.anggotaA.client; // kontributor bidang A
+  const J = akun.anggotaJ.client; // anggota tanpa bidang
+  const A = akun.kabidA.client;
+  const idG = akun.anggotaA.id;
+  const media = (c) => c.storage.from("media");
+  const url = (bucket, path) => anon.storage.from(bucket).getPublicUrl(path).data.publicUrl;
+  const masihAda = async (nama, bucket, path) => {
+    const r = await fetch(url(bucket, path), { cache: "no-store" });
+    catat(nama, r.ok, String(r.status));
+  };
+  await admin.from("profiles").update({ izin_kontribusi: true }).eq("id", idG);
+
+  /** Berita kontributor lengkap dengan baris media dan berkas aslinya. */
+  const beritaBersampul = async (status) => {
+    const path = `berita/${idG}/${RUN}-${status}.webp`;
+    await siapkan(`berkas ${status}`, unggahUji(G, "media", path, WEBP, "image/webp"));
+    const m = await siapkan(
+      `media ${status}`,
+      admin
+        .from("media")
+        .insert({ bidang_id: bidang.A, jenis: "foto", storage_path: path, created_by: idG })
+        .select()
+        .single(),
+    );
+    const b = await siapkan(
+      `berita ${status}`,
+      admin
+        .from("berita")
+        .insert({
+          judul: `UJI ${status}`,
+          slug: slug(`neg-${status}`),
+          bidang_id: bidang.A,
+          status,
+          cover_id: m.id,
+          created_by: idG,
+        })
+        .select()
+        .single(),
+    );
+    return { path, m, b };
+  };
+
+  try {
+    // 1. SEC-09
+    const draf = await beritaBersampul("draft");
+    const review = await beritaBersampul("review");
+    const terbit = await beritaBersampul("terbit");
+    const lihat = (id) => () => anon.from("media").select("id,storage_path").eq("id", id);
+    await harusDitolak("[1] Anon tidak membaca sampul draf", "baris=0", lihat(draf.m.id));
+    await harusDitolak("[1] Anon tidak membaca sampul review", "baris=0", lihat(review.m.id));
+    await harusBoleh("[1] Anon tetap membaca sampul terbit", lihat(terbit.m.id));
+    await admin.from("berita").update({ status: "draft" }).eq("id", terbit.b.id);
+    await harusDitolak(
+      "[1] Sampul hilang setelah beritanya ditarik",
+      "baris=0",
+      lihat(terbit.m.id),
+    );
+    await admin.from("berita").update({ status: "terbit" }).eq("id", terbit.b.id);
+
+    // 2. SEC-10
+    const pdf = `${slug("a")}/${RUN}-neg.pdf`;
+    await siapkan("PDF publik", unggahUji(A, "dokumen-publik", pdf, PDF, "application/pdf"));
+    await harusBoleh("[2] Pemilik tetap bisa mendaftar foldernya", () =>
+      media(G).list(`berita/${idG}`),
+    );
+    await harusDitolak("[2] Anon tidak mendaftar isi media", "baris=0", () =>
+      media(anon).list(`berita/${idG}`),
+    );
+    await harusDitolak("[2] Anon tidak mendaftar dokumen-publik", "baris=0", () =>
+      anon.storage.from("dokumen-publik").list(slug("a")),
+    );
+    await masihAda("[2] Foto terbit tetap terbuka lewat alamat publik", "media", terbit.path);
+
+    // 3. SEC-08
+    await harusDitolak("[3] Kabid tidak mengatur akun tanpa bidang", "42501", () =>
+      A.rpc("atur_izin_kontribusi", { p_profil: akun.anggotaJ.id, p_izin: true }),
+    );
+
+    // 4. SEC-08, draf yang pembuatnya kosong
+    const album = await siapkan(
+      "album yatim",
+      admin
+        .from("album")
+        .insert({ judul: "UJI yatim", slug: slug("neg-yatim"), bidang_id: bidang.A })
+        .select()
+        .single(),
+    );
+    const dokumen = await siapkan(
+      "dokumen yatim",
+      admin
+        .from("dokumen")
+        .insert({ judul: "UJI yatim", kategori: "lainnya", tahun: 2026, bidang_id: bidang.A })
+        .select()
+        .single(),
+    );
+    catat("[4] Persiapan: pembuatnya memang kosong", !album.created_by && !dokumen.created_by);
+    const unggahan = (pembuat, digit) => ({
+      album_id: album.id,
+      created_by: pembuat,
+      hash_sumber: digit.repeat(64),
+      jenis: "foto",
+      mime: "image/webp",
+      ukuran_bytes: 100,
+      thumb_bytes: 50,
+      lebar: 100,
+      tinggi: 100,
+      staging_path: `galeri/staging/${RUN}-${digit}.webp`,
+      final_path: `galeri/${slug("a")}/${RUN}-${digit}.webp`,
+      status: "siap",
+    });
+    const milikG = await siapkan(
+      "unggahan kontributor",
+      admin.from("galeri_unggahan").insert(unggahan(idG, "3")).select().single(),
+    );
+    await siapkan(
+      "unggahan Kabid",
+      admin.from("galeri_unggahan").insert(unggahan(akun.kabidA.id, "4")).select().single(),
+    );
+    const {
+      staging_path: _s,
+      final_path: _f,
+      status: _st,
+      created_by: _c,
+      ...pesan
+    } = unggahan(idG, "5");
+    for (const [rpc, isi] of [
+      ["simpan_album_admin", { p_data: { ...album, versi: album.updated_at, judul: "UJI ubah" } }],
+      ["reservasi_galeri", { p_data: pesan }],
+      ["selesaikan_galeri", { p_id: milikG.id }],
+      [
+        "atur_media_album",
+        { p_data: { album_id: album.id, versi: album.updated_at, aksi: "bersihkan" } },
+      ],
+      [
+        "simpan_dokumen_admin",
+        { p_data: { ...dokumen, akses: "anggota", versi: dokumen.updated_at, judul: "UJI ubah" } },
+      ],
+    ])
+      await harusDitolak(`[4] Kontributor ke draf yatim lewat ${rpc}`, "42501", () =>
+        G.rpc(rpc, isi),
+      );
+
+    // 5. SEC-07
+    const baris = (c) => c.from("media");
+    await harusBoleh("[5] Kontributor masih boleh mengubah sampul drafnya", () =>
+      baris(G).update({ caption: "UJI" }).eq("id", draf.m.id).select(),
+    );
+    await harusDitolak("[5] Kontributor tidak mengubah sampul terbit", "42501", () =>
+      baris(G).update({ caption: "UJI tukar" }).eq("id", terbit.m.id).select(),
+    );
+    await harusDitolak("[5] Kontributor tidak menghapus sampul terbit", "42501", () =>
+      baris(G).delete().eq("id", terbit.m.id).select(),
+    );
+    await harusDitolak("[5] Berkas sampul terbit tidak terhapus", "baris=0", () =>
+      media(G).remove([terbit.path]),
+    );
+    await masihAda("[5] Berkasnya masih ada setelah dicoba dihapus", "media", terbit.path);
+    await harusBoleh("[5] Kabid tetap boleh mengubah sampul terbit", () =>
+      baris(A).update({ caption: "UJI Kabid" }).eq("id", terbit.m.id).select(),
+    );
+
+    // 6. HYG-15
+    for (const [bucket, akhiran, isi, tipe] of [
+      ["dokumen-publik", "pdf", PDF, "application/pdf"],
+      ["dokumen-internal", "pdf", PDF, "application/pdf"],
+      ["media", "webp", WEBP, "image/webp"],
+    ])
+      await harusDitolak(`[6] Kontributor tidak menulis ke ${bucket}/<bidang>`, "storage-403", () =>
+        unggahUji(G, bucket, `${slug("a")}/${RUN}-g6.${akhiran}`, isi, tipe),
+      );
+    const publik = (c) => c.storage.from("dokumen-publik");
+    await harusDitolak(
+      "[6] Kontributor tidak menimpa PDF publik",
+      ["storage-403", "storage-404"],
+      () => publik(G).update(pdf, PDF, { contentType: "application/pdf" }),
+    );
+    await harusDitolak("[6] Kontributor tidak menghapus PDF publik", "baris=0", () =>
+      publik(G).remove([pdf]),
+    );
+    await masihAda("[6] PDF publik masih ada", "dokumen-publik", pdf);
+
+    // 7. HYG-18
+    for (const [rpc, isi] of panggilanRpc())
+      await harusDitolak(`[7] Anon tidak memanggil ${rpc}`, "42501", () => anon.rpc(rpc, isi));
+    await harusBoleh(
+      "[7] status_akses_akun untuk anon tetap masuk_ulang",
+      () => anon.rpc("status_akses_akun"),
+      (d) => d === "masuk_ulang",
+    );
+
+    // 8. Tabel internal
+    for (const t of ["arsip_sampah", "aset_situs_sampah", "audit_log", "galeri_unggahan"]) {
+      await harusDitolak(`[8] Anon tidak membaca ${t}`, ["baris=0", "42501"], () =>
+        anon.from(t).select().limit(5),
+      );
+      if (t !== "galeri_unggahan")
+        await harusDitolak(`[8] Anggota tidak membaca ${t}`, "baris=0", () =>
+          J.from(t).select().limit(5),
+        );
+    }
+    await harusBoleh("[8] Persiapan: ada unggahan milik Kabid", () =>
+      admin.from("galeri_unggahan").select("id").eq("created_by", akun.kabidA.id),
+    );
+    await harusDitolak("[8] Anggota tidak membaca unggahan Kabid", "baris=0", () =>
+      G.from("galeri_unggahan").select().eq("created_by", akun.kabidA.id),
+    );
+
+    // 9. Akun yang masih wajib ganti password
+    await admin.from("profiles").update({ harus_ganti_password: true }).eq("id", akun.anggotaJ.id);
+    await harusBoleh(
+      "[9] Statusnya wajib_ganti",
+      () => J.rpc("status_akses_akun"),
+      (d) => d === "wajib_ganti",
+    );
+    for (const [rpc, isi] of panggilanRpc())
+      await harusDitolak(`[9] Wajib ganti tidak memanggil ${rpc}`, "42501", () => J.rpc(rpc, isi));
+    const hitung = async (c, t) =>
+      (await c.from(t).select("*", { count: "exact", head: true })).count ?? 0;
+    for (const t of TABEL) {
+      const [punya, umum] = [await hitung(J, t), await hitung(anon, t)];
+      const batas = t === "profiles" ? 1 : umum;
+      catat(`[9] Wajib ganti membaca ${t} tidak lebih dari ${batas}`, punya <= batas, `${punya}`);
+    }
+    const s = slug("neg-wajib");
+    for (const [t, isi] of [
+      ["album", { judul: "UJI", slug: s }],
+      ["berita", { judul: "UJI", slug: s }],
+      ["dokumen", { judul: "UJI", kategori: "lainnya", tahun: 2026 }],
+      ["kegiatan", { judul: "UJI", slug: s }],
+      ["media", { jenis: "foto", storage_path: `berita/${akun.anggotaJ.id}/x.webp` }],
+    ])
+      await harusDitolak(`[9] Wajib ganti tidak menulis ${t}`, "42501", () =>
+        J.from(t).insert(isi).select(),
+      );
+
+    // 10. HYG-14
+    await mulaiTahap(7, "[10] Konten tidak lengkap", async () => {
+      await harusDitolak("[10] Album terbit tanpa sampul", "23514", () =>
+        A.from("album")
+          .insert({ judul: "UJI", slug: slug("neg-10"), bidang_id: bidang.A, status: "terbit" })
+          .select(),
+      );
+      await harusDitolak("[10] Dokumen terbit tanpa file", "23514", () =>
+        A.from("dokumen")
+          .insert({
+            judul: "UJI",
+            kategori: "lainnya",
+            tahun: 2026,
+            bidang_id: bidang.A,
+            akses: "publik",
+            status: "terbit",
+          })
+          .select(),
+      );
+    });
+
+    // 11. HYG-19
+    await mulaiTahap(7, "[11] Hapus akun", async () => {
+      await buatAkun("hapus", "anggota", bidang.A);
+      const idH = akun.hapus.id;
+      const u = await siapkan(
+        "unggahan akun hapus",
+        admin
+          .from("galeri_unggahan")
+          .insert({ ...unggahan(idH, "6"), status: "selesai" })
+          .select()
+          .single(),
+      );
+      const m = await siapkan(
+        "media akun hapus",
+        admin
+          .from("media")
+          .insert({
+            id: u.id,
+            album_id: album.id,
+            bidang_id: bidang.A,
+            jenis: u.jenis,
+            mime: u.mime,
+            ukuran_bytes: u.ukuran_bytes,
+            storage_path: `b2:${u.final_path}`,
+            created_by: idH,
+          })
+          .select()
+          .single(),
+      );
+      const r = await admin.auth.admin.deleteUser(idH);
+      catat("[11] Akun terhapus", !r.error, r.error?.message);
+      await harusBoleh(
+        "[11] Pembuatnya jadi kosong, medianya tetap ada",
+        () => admin.from("media").select("created_by").eq("id", m.id).single(),
+        (d) => d?.created_by === null,
+      );
+      await harusBoleh("[11] Kabid tetap bisa menyunting media itu", () =>
+        baris(A).update({ caption: "UJI" }).eq("id", m.id).select(),
+      );
+    });
+  } finally {
+    await admin.from("profiles").update({ izin_kontribusi: false }).eq("id", idG);
+    await admin.from("profiles").update({ harus_ganti_password: false }).eq("id", akun.anggotaJ.id);
+  }
+  await tesKatalog();
+}
+
+// 12. Dibaca dari katalog, jadi tabel atau policy baru yang lupa dijaga langsung ketahuan.
+async function tesKatalog() {
+  const k = JSON.parse(
+    sqlLokal(`
+      with t as (
+        select c.oid, c.relname, c.relrowsecurity from pg_class c
+        where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
+      ), p as (select * from pg_policies where schemaname in ('public', 'storage'))
+      select json_build_object(
+        'tabel', (select json_agg(relname order by relname) from t),
+        'tanpa_rls', (select count(*) from t where not relrowsecurity),
+        'tulis_bebas', (select count(*) from p where cmd <> 'SELECT' and permissive = 'PERMISSIVE'
+          and 'true' in (coalesce(qual, ''), coalesce(with_check, ''))),
+        'policy_public', (select count(*) from p where schemaname = 'public'),
+        'policy_storage', (select count(*) from p where schemaname = 'storage'),
+        'definer_tanpa_search_path', (select count(*) from pg_proc f
+          where f.pronamespace = 'public'::regnamespace and f.prosecdef
+            and not exists (select 1 from unnest(f.proconfig) x where x like 'search_path=%')),
+        'anon_bisa_tulis', (select count(*) from t where has_table_privilege('anon', oid, 'INSERT')
+          or has_table_privilege('anon', oid, 'UPDATE') or has_table_privilege('anon', oid, 'DELETE')
+          or has_table_privilege('anon', oid, 'TRUNCATE')),
+        'rpc_anon', (select coalesce(json_agg(f.proname order by f.proname), '[]') from pg_proc f
+          where f.pronamespace = 'public'::regnamespace and f.prorettype <> 'trigger'::regtype
+            and has_function_privilege('anon', f.oid, 'EXECUTE')));
+    `),
+  );
+  const sama = (nama, nyata, harap) =>
+    catat(`[12] ${nama}`, String(nyata) === String(harap), `${nyata}, harusnya ${harap}`);
+  sama("Daftar tabel public", k.tabel, TABEL);
+  sama("Tabel tanpa RLS", k.tanpa_rls, 0);
+  sama("Policy tulis yang selalu true", k.tulis_bebas, 0);
+  sama("Policy public", k.policy_public, 42);
+  sama("Policy storage", k.policy_storage, 20);
+  sama("SECURITY DEFINER tanpa search_path", k.definer_tanpa_search_path, 0);
+  await mulaiTahap(7, "[12] Hak akses anon", async () => {
+    sama("Tabel yang bisa ditulis anon", k.anon_bisa_tulis, 0);
+    sama("Fungsi yang bisa dipanggil anon", k.rpc_anon, RPC_ANON_DISETUJUI);
+  });
 }
 
 // ---------------------------------------------------------------- jalankan
@@ -1010,6 +1455,13 @@ async function tesPasswordAwal() {
   );
 }
 
+const kontrolTahap3 = sqlLokal(
+  "select to_regprocedure('public.jaga_versi_media()') is not null and " +
+    "to_regprocedure('public.berkas_terkunci(text)') is not null",
+);
+if (kontrolTahap3 !== "t")
+  throw new Error("Pasang migrasi Tahap 3 pada database lokal sebelum tes.");
+
 try {
   console.log(`🧪 Tes CRUD & hak akses (run ${RUN})`);
   await setup();
@@ -1019,6 +1471,7 @@ try {
   await tesKegiatan();
   await tesAkunDanAudit();
   await tesStorage();
+  await tesNegatif();
   await tesAnggota();
   await tesJabatan();
   await tesGaleriB2();
@@ -1033,5 +1486,6 @@ try {
 
 const lolos = hasil.filter((h) => h.lolos).length;
 console.log(`\n${lolos}/${hasil.length} tes lolos · data & akun uji sudah dihapus`);
+if (tertunda.length) console.log(`\n${tertunda.length} pemeriksaan menunggu Tahap 7`);
 if (gagalTeknis) console.error("✖ Tes berhenti:", gagalTeknis.message);
 process.exit(gagalTeknis || lolos !== hasil.length ? 1 : 0);

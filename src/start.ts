@@ -2,6 +2,29 @@ import { createStart, createMiddleware } from "@tanstack/react-start";
 
 import { renderErrorPage } from "./lib/error-page";
 import { lampirkanSesiRpc } from "@/lib/otentikasi-rpc";
+import { SERVER_FN_BASE } from "./constants/routes";
+
+/**
+ * SEC-01, lapis sementara: server function cuma menerima panggilan RPC resmi dari aplikasi.
+ * `pathname` di sini sudah diterjemahkan framework, jadi alamat yang di-encode ikut tertangkap.
+ * Header ini bisa dipasang skrip, jadi BUKAN autentikasi. Perbaikan akarnya upgrade TanStack Start.
+ */
+const tolakServerFnMentah = createMiddleware().server(({ request, pathname, next }) => {
+  if (
+    pathname.startsWith(SERVER_FN_BASE) &&
+    (request.headers.get("x-tsr-serverFn") !== "true" ||
+      request.headers.get("sec-fetch-mode") === "navigate")
+  )
+    return new Response("Permintaan ditolak.", {
+      status: 403,
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "x-content-type-options": "nosniff",
+        "cache-control": "no-store",
+      },
+    });
+  return next();
+});
 
 const errorMiddleware = createMiddleware().server(async ({ next }) => {
   try {
@@ -20,5 +43,5 @@ const errorMiddleware = createMiddleware().server(async ({ next }) => {
 
 export const startInstance = createStart(() => ({
   functionMiddleware: [lampirkanSesiRpc],
-  requestMiddleware: [errorMiddleware],
+  requestMiddleware: [tolakServerFnMentah, errorMiddleware],
 }));

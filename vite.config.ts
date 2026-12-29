@@ -8,6 +8,23 @@ import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 import { SERVER_FN_BASE } from "./src/constants/routes";
 
 export default defineConfig({
+  plugins: [
+    {
+      name: "katar:validasi-url-situs",
+      apply: "build",
+      configResolved({ mode, env }) {
+        if (mode !== "production") return;
+        const alamat = env.VITE_SITE_URL?.trim() ?? "";
+        if (
+          !URL.canParse(alamat) ||
+          new URL(alamat).protocol !== "https:" ||
+          alamat.toLowerCase().includes("localhost")
+        ) {
+          throw new Error("Build produksi membutuhkan VITE_SITE_URL HTTPS tanpa localhost.");
+        }
+      },
+    },
+  ],
   vite: { server: { host: "127.0.0.1" } },
   tanstackStart: {
     importProtection: { client: { files: ["**/*.server.*"] } },

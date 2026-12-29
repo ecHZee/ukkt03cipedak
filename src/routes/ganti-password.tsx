@@ -23,7 +23,7 @@ function Halaman() {
   const { akun } = Route.useRouteContext();
   return (
     <main id="konten-utama" className="min-h-dvh bg-muted-surface">
-      <GantiPasswordWajib nama={akun.nama} />
+      <GantiPasswordWajib nama={akun.nama} username={akun.username} />
     </main>
   );
 }

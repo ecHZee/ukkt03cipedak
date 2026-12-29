@@ -4,7 +4,7 @@ import { Check, KeyRound, Loader2, UserRound } from "lucide-react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { useAkun } from "@/hooks/use-akun";
 import { supabase } from "@/integrations/supabase/client";
-import { cekPassword, gantiPassword, ubahProfilSaya } from "@/services/auth";
+import { gantiPassword, PESAN_PERANGKAT_LAIN, ubahProfilSaya } from "@/services/auth";
 import { FotoProfilSaya } from "@/components/admin/FotoProfilSaya";
 
 export const Route = createFileRoute("/admin/profil")({ component: Page });
@@ -146,6 +146,8 @@ function DataDiri() {
 }
 
 function GantiPassword() {
+  const { username } = useAkun();
+  const [lama, setLama] = useState("");
   const [pw, setPw] = useState("");
   const [ulang, setUlang] = useState("");
   const [proses, setProses] = useState(false);
@@ -153,14 +155,19 @@ function GantiPassword() {
 
   async function simpan(e: FormEvent) {
     e.preventDefault();
-    const masalah = cekPassword(pw) ?? (pw !== ulang ? "Ulangi password tidak sama." : null);
-    if (masalah) return setHasil({ pesan: masalah, ok: false });
+    if (pw !== ulang) return setHasil({ pesan: "Ulangi password tidak sama.", ok: false });
     setProses(true);
     try {
-      await gantiPassword(pw);
+      const sesiLainBerakhir = await gantiPassword(pw, lama, username);
+      setLama("");
       setPw("");
       setUlang("");
-      setHasil({ pesan: "Password berhasil diganti.", ok: true });
+      setHasil({
+        pesan: sesiLainBerakhir
+          ? "Password berhasil diganti."
+          : "Password berhasil diganti. " + PESAN_PERANGKAT_LAIN,
+        ok: true,
+      });
     } catch (err) {
       setHasil({ pesan: (err as Error).message, ok: false });
     } finally {
@@ -171,6 +178,21 @@ function GantiPassword() {
   return (
     <Kartu judul="Ganti password" ikon={<KeyRound className="size-4 text-primary" />}>
       <form onSubmit={simpan} className="grid gap-3 sm:grid-cols-2">
+        <div className="sm:col-span-2">
+          <label htmlFor="pw-lama" className="text-sm font-medium text-ink">
+            Password lama
+          </label>
+          <input
+            id="pw-lama"
+            type="password"
+            autoComplete="current-password"
+            required
+            maxLength={72}
+            value={lama}
+            onChange={(e) => setLama(e.target.value)}
+            className={kelasInput}
+          />
+        </div>
         <div>
           <label htmlFor="pw" className="text-sm font-medium text-ink">
             Password baru
@@ -200,7 +222,7 @@ function GantiPassword() {
         <div className="sm:col-span-2">
           <button
             type="submit"
-            disabled={proses || !pw}
+            disabled={proses || !lama || !pw || !ulang}
             className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface px-4 py-2 text-sm font-semibold text-ink transition hover:border-primary hover:text-primary disabled:opacity-60"
           >
             {proses && <Loader2 className="size-4 animate-spin" />}

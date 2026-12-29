@@ -123,7 +123,9 @@ export async function gantiUsername(userId: string, id: string, baru: string) {
 
   const { error } = await db.from("profiles").update({ username }).eq("id", id);
   if (error) {
-    throw new Error(error.code === "23505" ? "Username sudah dipakai akun lain." : error.message);
+    if (error.code === "23505") throw new Error("Username sudah dipakai akun lain.");
+    console.warn("ganti username gagal", error.code);
+    throw new Error("Username belum berhasil diubah. Coba lagi.");
   }
   // Email internal mengikuti username; email asli dibiarkan.
   if (emailLama.endsWith(`@${DOMAIN_AKUN}`)) {

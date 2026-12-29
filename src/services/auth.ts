@@ -10,7 +10,7 @@
  */
 import { hapusSesiSupabaseLokal, supabase } from "@/integrations/supabase/client";
 import { DOMAIN_AKUN, type Role } from "@/constants/site";
-import { cekPassword } from "@/lib/password-akun";
+import { cekPasswordPribadi, pesanGalatPassword } from "@/lib/password-akun";
 
 export { cekPassword } from "@/lib/password-akun";
 
@@ -161,16 +161,24 @@ export async function keluar() {
   return { ok: true, semuaPerangkat: false };
 }
 
-export async function gantiPassword(baru: string) {
-  const masalah = cekPassword(baru);
+export async function akhiriSesiPerangkatLain() {
+  const { error } = await supabase.auth.signOut({ scope: "others" }).catch(() => ({ error: true }));
+  return !error;
+}
+
+export const PESAN_PERANGKAT_LAIN = "Sesi di perangkat lain belum tentu berakhir.";
+
+export async function gantiPassword(baru: string, lama: string, username: string | null) {
+  if (!lama || lama.length > 72) throw new Error("Isi password lama dengan benar.");
+  const masalah = await cekPasswordPribadi(baru, username);
   if (masalah) throw new Error(masalah);
-  const { error } = await supabase.auth.updateUser({ password: baru });
+  const { error } = await supabase.auth.updateUser({ password: baru, current_password: lama });
   if (error) {
-    if (/different from the old/i.test(error.message)) {
-      throw new Error("Password baru harus berbeda dari yang lama.");
-    }
-    throw new Error("Gagal mengganti password. Coba lagi.");
+    throw new Error(
+      pesanGalatPassword(error.code, "Password lama") ?? "Gagal mengganti password. Coba lagi.",
+    );
   }
+  return akhiriSesiPerangkatLain();
 }
 
 export async function ubahProfilSaya(nama: string, email: string, hp: string) {
@@ -182,7 +190,8 @@ export async function ubahProfilSaya(nama: string, email: string, hp: string) {
   if (error) {
     if (/email_kontak/i.test(error.message)) throw new Error("Format email tidak valid.");
     if (/no_hp/i.test(error.message)) throw new Error("Format nomor HP tidak valid.");
-    throw new Error(error.message);
+    console.warn("ubah_profil_saya gagal", error.code);
+    throw new Error("Profil belum berhasil disimpan. Coba lagi.");
   }
 }
 

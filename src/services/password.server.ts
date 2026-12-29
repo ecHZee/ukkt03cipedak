@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
-import { cekPassword } from "@/lib/password-akun";
+import { cekPasswordPribadi, pesanGalatPassword } from "@/lib/password-akun";
 
 type PermintaanGanti = {
   db: SupabaseClient<Database>;
@@ -10,18 +10,27 @@ type PermintaanGanti = {
   reset: string | null;
   token: string;
   password: string;
+  passwordLama: string;
 };
 
-export async function gantiPasswordAwal({ db, id, sesi, reset, token, password }: PermintaanGanti) {
-  const masalah = cekPassword(password);
-  if (masalah) throw new Error(masalah);
-  if (new TextEncoder().encode(password).length > 72)
-    throw new Error("Password terlalu panjang untuk disimpan.");
-
+export async function gantiPasswordAwal({
+  db,
+  id,
+  sesi,
+  reset,
+  token,
+  password,
+  passwordLama,
+}: PermintaanGanti) {
   const akses = await db.rpc("status_akses_akun");
   if (akses.error) throw new Error("Akses akun belum dapat diperiksa. Coba lagi.");
   if (akses.data !== "wajib_ganti")
     throw new Error("Muat ulang halaman untuk memeriksa sesi akunmu.");
+
+  const profil = await db.from("profiles").select("username").eq("id", id).single();
+  if (profil.error) throw new Error("Profil akun belum dapat diperiksa. Coba lagi.");
+  const masalah = await cekPasswordPribadi(password, profil.data.username);
+  if (masalah) throw new Error(masalah);
 
   // Gunakan identitas pemilik di Auth agar kebijakan password dan sesi Supabase tetap berlaku.
   // Klien server tidak menyimpan sesi browser, jadi teruskan Bearer terverifikasi ke API Auth.
@@ -32,14 +41,17 @@ export async function gantiPasswordAwal({ db, id, sesi, reset, token, password }
       Authorization: token,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ password }),
+    body: JSON.stringify({ password, current_password: passwordLama }),
     signal: AbortSignal.timeout(12_000),
   }).catch(() => null);
   if (!r) throw new Error("Status perubahan belum dapat dipastikan. Muat ulang dan periksa sesi.");
   if (!r.ok) {
-    const galat = (await r.json().catch(() => null)) as { error_code?: string } | null;
-    if (galat?.error_code === "same_password")
-      throw new Error("Password baru harus berbeda dari password sebelumnya.");
+    const galat = (await r.json().catch(() => null)) as {
+      error_code?: string;
+      code?: string;
+    } | null;
+    const pesan = pesanGalatPassword(galat?.error_code ?? galat?.code, "Password sementara");
+    if (pesan) throw new Error(pesan);
     if (r.status === 401 || r.status === 403)
       throw new Error("Sesi tidak bisa digunakan. Keluar dan masuk lagi.");
     throw new Error(

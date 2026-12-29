@@ -10,6 +10,7 @@ import { SERVER_FN_BASE } from "./src/constants/routes";
 export default defineConfig({
   vite: { server: { host: "127.0.0.1" } },
   tanstackStart: {
+    importProtection: { client: { files: ["**/*.server.*"] } },
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server", build: { inlineCss: true } },

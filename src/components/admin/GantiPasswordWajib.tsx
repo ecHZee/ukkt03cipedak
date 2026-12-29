@@ -15,6 +15,7 @@ export function GantiPasswordWajib({ nama }: { nama: string }) {
   const [ulang, setUlang] = useState("");
   const [proses, setProses] = useState(false);
   const [pesan, setPesan] = useState<string | null>(null);
+  const [sedangKeluar, setSedangKeluar] = useState(false);
 
   async function simpan(e: FormEvent) {
     e.preventDefault();
@@ -89,7 +90,7 @@ export function GantiPasswordWajib({ nama }: { nama: string }) {
 
           <button
             type="submit"
-            disabled={proses || !pw || !ulang}
+            disabled={proses || sedangKeluar || !pw || !ulang}
             className="mt-5 inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-primary text-sm font-semibold text-primary-foreground shadow-tile transition hover:bg-primary/90 disabled:opacity-60"
           >
             {proses && <Loader2 className="size-4 animate-spin" />}
@@ -97,9 +98,19 @@ export function GantiPasswordWajib({ nama }: { nama: string }) {
           </button>
           <button
             type="button"
+            disabled={proses || sedangKeluar}
             onClick={async () => {
-              await keluar();
-              window.location.href = "/login";
+              setSedangKeluar(true);
+              setPesan(null);
+              const hasil = await keluar();
+              if (hasil.ok) {
+                window.location.replace(
+                  hasil.semuaPerangkat ? "/login" : "/login?keluarLokal=true",
+                );
+                return;
+              }
+              setPesan("Sesi belum dapat dihapus. Coba keluar lagi.");
+              setSedangKeluar(false);
             }}
             className="mt-2 w-full text-center text-xs text-ink-muted hover:text-ink"
           >

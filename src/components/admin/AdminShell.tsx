@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState } from "@tanstack/react-router";
 import {
   LayoutDashboard,
   Users2,
@@ -215,8 +215,8 @@ function SidebarNav({
   );
 }
 function SidebarFooter({ akun }: { akun: Akun }) {
-  const navigate = useNavigate();
   const [proses, setProses] = useState(false);
+  const [pesanKeluar, setPesanKeluar] = useState<string | null>(null);
   return (
     <div className="border-t border-border p-3">
       <div className="px-3 pb-2 leading-tight">
@@ -229,14 +229,25 @@ function SidebarFooter({ akun }: { akun: Akun }) {
         onClick={async () => {
           if (!izinkanKeluarDariForm()) return;
           setProses(true);
-          await keluar();
-          navigate({ to: "/login", replace: true });
+          setPesanKeluar(null);
+          const hasil = await keluar();
+          if (hasil.ok) {
+            window.location.replace(hasil.semuaPerangkat ? "/login" : "/login?keluarLokal=true");
+            return;
+          }
+          setPesanKeluar("Sesi belum dapat dihapus. Coba keluar lagi.");
+          setProses(false);
         }}
         className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-ink-muted hover:bg-muted-surface hover:text-ink disabled:opacity-60"
       >
         <LogOut className="size-4" />
         {proses ? "Keluar…" : "Keluar"}
       </button>
+      {pesanKeluar && (
+        <p role="alert" className="px-3 text-sm text-destructive">
+          {pesanKeluar}
+        </p>
+      )}
     </div>
   );
 }

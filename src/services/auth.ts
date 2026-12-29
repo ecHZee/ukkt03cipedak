@@ -8,7 +8,7 @@
  * - Role diturunkan dari jabatan di tabel pengurus (lihat migrasi akun_dari_jabatan).
  * - Halaman admin hanya "pintu depan": hak akses sebenarnya ditegakkan RLS di database.
  */
-import { supabase } from "@/integrations/supabase/client";
+import { hapusSesiSupabaseLokal, supabase } from "@/integrations/supabase/client";
 import { DOMAIN_AKUN, type Role } from "@/constants/site";
 import { cekPassword } from "@/lib/password-akun";
 
@@ -95,12 +95,25 @@ export type HasilMasuk =
   | { ok: true; akun: Akun }
   | { ok: false; pesan: string; sementara?: boolean };
 
-export async function masuk(identitas: string, password: string): Promise<HasilMasuk> {
+export async function masuk(
+  identitas: string,
+  password: string,
+  captchaToken?: string,
+): Promise<HasilMasuk> {
   const { error } = await supabase.auth.signInWithPassword({
     email: keEmailLogin(identitas),
     password,
+    ...(captchaToken ? { options: { captchaToken } } : {}),
   });
   if (error) {
+    if (error.code === "captcha_failed") {
+      return {
+        ok: false,
+        sementara: true,
+        pesan:
+          "Verifikasi keamanan belum berhasil. Jika widget tidak tampil, izinkan Cloudflare Turnstile, lalu muat ulang dan coba lagi.",
+      };
+    }
     if (
       error.name === "AuthRetryableFetchError" ||
       error.status === 0 ||
@@ -132,7 +145,20 @@ export async function masuk(identitas: string, password: string): Promise<HasilM
 }
 
 export async function keluar() {
-  await supabase.auth.signOut();
+  const keluarAuth = (scope: "global" | "local") =>
+    supabase.auth.signOut({ scope }).catch(() => ({ error: true }));
+  const global = await keluarAuth("global");
+  if (!global.error) return { ok: true, semuaPerangkat: true };
+
+  const lokal = await keluarAuth("local");
+  if (lokal.error) {
+    try {
+      await hapusSesiSupabaseLokal();
+    } catch {
+      return { ok: false, semuaPerangkat: false };
+    }
+  }
+  return { ok: true, semuaPerangkat: false };
 }
 
 export async function gantiPassword(baru: string) {

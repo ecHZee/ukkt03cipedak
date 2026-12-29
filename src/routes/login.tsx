@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
 import { masuk, tujuanAman } from "@/services/auth";
 import { Logo } from "@/components/shared/Logo";
+import { useTurnstile } from "@/hooks/use-turnstile";
 
-type Cari = { ke?: string };
+type Cari = { ke?: string; keluarLokal?: true };
 
 export const Route = createFileRoute("/login")({
   // Dirender di browser saja: status login tersimpan di browser.
@@ -17,6 +18,7 @@ export const Route = createFileRoute("/login")({
   }),
   validateSearch: (s: Record<string, unknown>): Cari => ({
     ke: typeof s.ke === "string" ? s.ke : undefined,
+    keluarLokal: s.keluarLokal === true ? true : undefined,
   }),
   // Sudah login → langsung ke tujuan.
   beforeLoad: async ({ search }) => {
@@ -63,7 +65,7 @@ function simpanGagal(g: Gagal) {
 }
 
 function Page() {
-  const { ke } = Route.useSearch();
+  const { ke, keluarLokal } = Route.useSearch();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -71,6 +73,9 @@ function Page() {
   const [proses, setProses] = useState(false);
   const [pesan, setPesan] = useState<string | null>(null);
   const [sisaKunci, setSisaKunci] = useState(0);
+  const sedangKirim = useRef(false);
+  const siteKey = import.meta.env.VITE_TURNSTILE_SITE_KEY?.trim();
+  const captcha = useTurnstile(siteKey);
 
   // Hitung mundur kunci
   useEffect(() => {
@@ -83,11 +88,13 @@ function Page() {
 
   async function kirim(e: FormEvent) {
     e.preventDefault();
-    if (sisaKunci > 0 || proses) return;
+    if (sisaKunci > 0 || sedangKirim.current || !email || !password) return;
+    sedangKirim.current = true;
     setProses(true);
     setPesan(null);
+    let berhasil = false;
     try {
-      const hasil = await masuk(email, password);
+      const hasil = await masuk(email, password, captcha.ambilToken());
 
       if (hasil.ok) {
         simpanGagal({ jumlah: 0, sampai: 0 });
@@ -96,6 +103,7 @@ function Page() {
         } else {
           await navigate({ href: tujuanAman(ke), replace: true });
         }
+        berhasil = true;
         return;
       }
       if (hasil.sementara) {
@@ -116,6 +124,8 @@ function Page() {
     } catch {
       setPesan("Gagal memeriksa akun. Periksa koneksi lalu coba masuk lagi.");
     } finally {
+      if (!berhasil) captcha.reset();
+      sedangKirim.current = false;
       setProses(false);
     }
   }
@@ -145,6 +155,12 @@ function Page() {
               <p className="text-xs text-ink-muted">Karang Taruna RW 03 Cipedak</p>
             </div>
           </div>
+
+          {keluarLokal && (
+            <p role="status" className="mt-4 text-sm text-ink-muted">
+              Kamu sudah keluar di perangkat ini. Sesi di perangkat lain belum tentu berakhir.
+            </p>
+          )}
 
           <form onSubmit={kirim} className="mt-6 space-y-4" noValidate>
             <div>
@@ -189,6 +205,17 @@ function Page() {
                 </button>
               </div>
             </div>
+
+            {siteKey && (
+              <div>
+                <div ref={captcha.wadah} />
+                {captcha.gagal && (
+                  <p role="status" className="text-sm text-ink-muted">
+                    Widget verifikasi tidak tersedia. Form masih bisa dikirim.
+                  </p>
+                )}
+              </div>
+            )}
 
             {pesan && (
               <p

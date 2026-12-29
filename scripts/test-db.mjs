@@ -13,6 +13,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { randomBytes } from "node:crypto";
+import { dataResetPassword, passwordSementara } from "../src/lib/reset-password.server.mjs";
 import { bersihkanRunDatabase } from "./helpers/bersihkan-run-db.mjs";
 import { envUji } from "./helpers/db-uji.mjs";
 
@@ -957,6 +958,58 @@ async function tesHari21() {
 
 // ---------------------------------------------------------------- jalankan
 let gagalTeknis = null;
+async function tesPasswordAwal() {
+  console.log("\n🔑 Masa berlaku password awal");
+  await buatAkun("awal", "anggota", bidang.A);
+  const { id, client } = akun.awal;
+  const ubah = (isi) => admin.from("profiles").update(isi).eq("id", id).select("id");
+  const status = () => client.rpc("status_akses_akun");
+
+  await harusBoleh("Profil ditandai wajib ganti", () => ubah({ harus_ganti_password: true }));
+  await harusBoleh("Password awal yang masih berlaku", status, (d) => d === "wajib_ganti");
+  await harusBoleh("Masa password awal uji dapat dimundurkan", () =>
+    ubah({ password_awal_sampai: new Date(Date.now() - 60_000).toISOString() }),
+  );
+  await harusBoleh("Password awal yang sudah lewat", status, (d) => d === "masuk_ulang");
+  const percobaan = await client
+    .from("profiles")
+    .update({ password_awal_sampai: "2099-01-01" })
+    .eq("id", id)
+    .select();
+  catat(
+    "Akun tidak memperpanjang masa passwordnya sendiri",
+    !percobaan.error && percobaan.data.length === 0,
+  );
+
+  await harusBoleh("Masa uji dipulihkan sebelum reset", () =>
+    ubah({ password_awal_sampai: new Date(Date.now() + 3_600_000).toISOString() }),
+  );
+  await harusBoleh("Sesi masih sah tepat sebelum reset", status, (d) => d === "wajib_ganti");
+  const password = passwordSementara();
+  const reset = await admin.auth.admin.updateUserById(id, dataResetPassword(password));
+  catat("Auth menerima reset password sementara", !reset.error);
+  await harusBoleh(
+    "Reset memberi masa baru",
+    () => admin.from("profiles").select("harus_ganti_password,password_awal_sampai").eq("id", id),
+    ([profil]) =>
+      profil.harus_ganti_password &&
+      Date.parse(profil.password_awal_sampai) > Date.now() + 518_400_000,
+  );
+  await harusBoleh("Sesi sebelum reset sudah mati", status, (d) => d === "masuk_ulang");
+
+  const baru = createClient(URL, PUBLISHABLE, opts);
+  const login = await baru.auth.signInWithPassword({
+    email: `uji-awal-${RUN}@example.com`,
+    password,
+  });
+  catat("Akun masuk dengan password hasil reset", !login.error);
+  await harusBoleh(
+    "Sesi baru wajib mengganti password",
+    () => baru.rpc("status_akses_akun"),
+    (d) => d === "wajib_ganti",
+  );
+}
+
 try {
   console.log(`🧪 Tes CRUD & hak akses (run ${RUN})`);
   await setup();
@@ -971,6 +1024,7 @@ try {
   await tesGaleriB2();
   await tesHari20();
   await tesHari21();
+  await tesPasswordAwal();
 } catch (e) {
   gagalTeknis = e;
 } finally {

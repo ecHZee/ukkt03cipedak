@@ -754,6 +754,7 @@ export type Database = {
           pengurus_id: string | null;
           role: Database["public"]["Enums"]["app_role"];
           updated_at: string;
+          password_awal_sampai: string | null;
           sesi_berlaku_sejak: string | null;
           username: string | null;
         };
@@ -770,6 +771,7 @@ export type Database = {
           pengurus_id?: string | null;
           role?: Database["public"]["Enums"]["app_role"];
           updated_at?: string;
+          password_awal_sampai?: string | null;
           sesi_berlaku_sejak?: string | null;
           username?: string | null;
         };
@@ -786,6 +788,7 @@ export type Database = {
           pengurus_id?: string | null;
           role?: Database["public"]["Enums"]["app_role"];
           updated_at?: string;
+          password_awal_sampai?: string | null;
           sesi_berlaku_sejak?: string | null;
           username?: string | null;
         };

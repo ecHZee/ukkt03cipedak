@@ -27,6 +27,20 @@ select pg_temp.cek(public.status_akses_akun() = 'aktif' and public.is_bph(), 'se
 select pg_temp.cek(exists(select 1 from public.pengaturan where key = 'uji.32b.privat'),
   'Super Admin siap dapat membaca pengaturan privat');
 
+do $$
+declare
+  ditolak boolean := false;
+begin
+  begin
+    update public.profiles set password_awal_sampai = now() + interval '8 days'
+    where id = auth.uid();
+  exception when sqlstate '42501' then
+    ditolak := true;
+  end;
+  perform pg_temp.cek(ditolak, 'Super Admin lewat JWT ditolak 42501 saat mengubah masa password awal');
+end;
+$$;
+
 reset role;
 set local role supabase_auth_admin;
 -- Transisi yang dilakukan Auth Admin. Baris sesi lama sengaja dipertahankan

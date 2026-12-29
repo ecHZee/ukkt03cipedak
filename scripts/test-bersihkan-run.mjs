@@ -85,6 +85,26 @@ function fixture(opsi = {}) {
 test("cleanup menolak run tidak valid sebelum mengakses database", async () => {
   await assert.rejects(bersihkanRunDatabase({}, "../asli"), /tidak valid/);
 });
+test("cleanup membatasi akun awal, hapus, dan fixture H17 pada run masing-masing", async () => {
+  const { admin, data } = fixture();
+  const runH17 = "0123456789";
+  data.auth.push(
+    { id: "awal", email: `uji-awal-${run}@example.com` },
+    { id: "hapus", email: `uji-hapus-${run}@example.com` },
+    { id: "h17", email: `uji-h17-super-${runH17}@example.com` },
+    { id: "lain", email: "uji-h17-super-9876543210@example.com" },
+  );
+  await bersihkanRunDatabase(admin, run);
+  assert.deepEqual(
+    data.auth.map((akun) => akun.id),
+    ["asli", "h17", "lain"],
+  );
+  await bersihkanRunDatabase(admin, runH17);
+  assert.deepEqual(
+    data.auth.map((akun) => akun.id),
+    ["asli", "lain"],
+  );
+});
 test("fixture ditemukan ulang walau ID respons INSERT tidak pernah diterima client", async () => {
   const { admin, data } = fixture();
   assert.deepEqual(await bersihkanRunDatabase(admin, run), {

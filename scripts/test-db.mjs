@@ -8,25 +8,19 @@
  *
  * Alur: buat 2 bidang uji + 5 akun uji (BPH, Kabid A/B, anggota A/lintas bidang) → jalankan skenario
  * Create/Read/Update/Delete → hapus SEMUA data & akun uji.
- * Butuh SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SERVICE_ROLE_KEY di .env.local.
+ * Butuh SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SERVICE_ROLE_KEY di .env.uji.local.
  * Aman dijalankan berulang; tidak menyentuh data asli.
  */
 import { createClient } from "@supabase/supabase-js";
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { parseEnv } from "node:util";
 import { bersihkanRunDatabase } from "./helpers/bersihkan-run-db.mjs";
+import { envUji } from "./helpers/db-uji.mjs";
 
-const env = parseEnv(readFileSync(".env.local", "utf8"));
-const URL = env.SUPABASE_URL;
-const PUBLISHABLE = env.SUPABASE_PUBLISHABLE_KEY;
-const SECRET = env.SUPABASE_SERVICE_ROLE_KEY;
-if (!URL || !PUBLISHABLE || !SECRET) {
-  console.error(
-    "✖ Isi SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SUPABASE_SERVICE_ROLE_KEY di .env.local",
-  );
-  process.exit(1);
-}
+const {
+  SUPABASE_URL: URL,
+  SUPABASE_PUBLISHABLE_KEY: PUBLISHABLE,
+  SUPABASE_SERVICE_ROLE_KEY: SECRET,
+} = envUji();
 
 const opts = { auth: { persistSession: false, autoRefreshToken: false } };
 const admin = createClient(URL, SECRET, opts);

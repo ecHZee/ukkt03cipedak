@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { parseEnv } from "node:util";
+import { envUji } from "./helpers/db-uji.mjs";
 import { buatFixtureKegiatan, bersihkanFixtureKegiatan } from "./helpers/fixture-kegiatan.mjs";
 import { muatTypescript } from "./helpers/muat-typescript.mjs";
-const e = parseEnv(readFileSync(".env.local", "utf8"));
+const e = envUji();
 let f,
   jumlah = 0;
 const objek = [];
@@ -17,6 +17,7 @@ async function uji(n, fn) {
   console.log(`Lolos ${++jumlah}: ${n}`);
 }
 async function sql(query) {
+  if (!e.SUPABASE_ACCESS_TOKEN) throw new Error("Koneksi SQL lokal belum tersedia.");
   const r = await fetch(
     "https://api.supabase.com/v1/projects/twmbcxjojknjtjwtntxr/database/query",
     {

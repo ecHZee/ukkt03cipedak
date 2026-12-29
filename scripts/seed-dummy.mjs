@@ -6,18 +6,13 @@
  *   npm run seed:dummy            → hapus dummy lama, lalu isi ulang
  *   npm run seed:dummy -- --hapus → hanya hapus semua dummy (dipakai sebelum launching)
  *
- * Butuh SUPABASE_URL & SUPABASE_SERVICE_ROLE_KEY di .env.local. Data asli tidak disentuh.
+ * Butuh konfigurasi Supabase lokal di .env.uji.local.
  * Foto dummy menyusul di Hari 8 (setelah Storage siap).
  */
 import { createClient } from "@supabase/supabase-js";
-import { readFileSync } from "node:fs";
-import { parseEnv } from "node:util";
+import { envUji } from "./helpers/db-uji.mjs";
 
-const env = parseEnv(readFileSync(".env.local", "utf8"));
-if (!env.SUPABASE_URL || !env.SUPABASE_SERVICE_ROLE_KEY) {
-  console.error("✖ Isi SUPABASE_URL & SUPABASE_SERVICE_ROLE_KEY di .env.local");
-  process.exit(1);
-}
+const env = envUji();
 const db = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
   auth: { persistSession: false, autoRefreshToken: false },
 });

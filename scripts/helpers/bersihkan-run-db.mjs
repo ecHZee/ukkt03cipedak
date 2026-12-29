@@ -1,6 +1,6 @@
 /** Temukan ulang fixture dari penanda run: respons INSERT bisa hilang setelah server menyimpan. */
 export async function bersihkanRunDatabase(admin, run, fileUji = []) {
-  if (!/^[0-9a-f]{6}$/.test(run)) throw new Error("Penanda run uji tidak valid.");
+  if (!/^(?:[0-9a-f]{6}|[0-9a-f]{10})$/.test(run)) throw new Error("Penanda run uji tidak valid.");
   const cek = (r, tahap) => {
     if (r.error) throw new Error(`Cleanup ${tahap} gagal; run ${run} belum bersih.`);
     return r.data;
@@ -9,14 +9,15 @@ export async function bersihkanRunDatabase(admin, run, fileUji = []) {
   const bid = cek(await admin.from("bidang").select("id").in("slug", slug), "cari bidang").map(
     (r) => r.id,
   );
-  const email = new Set(
-    ["bph", "kabida", "kabidb", "anggotaa", "anggotaj"].map((n) => `uji-${n}-${run}@example.com`),
-  );
+  const polaEmail =
+    run.length === 10
+      ? new RegExp(`^uji-h17-[a-z]+-${run}@example\\.com$`)
+      : new RegExp(`^uji-(?:bph|kabida|kabidb|anggotaa|anggotaj|awal|hapus)-${run}@example\\.com$`);
   const users = [];
   for (let page = 1; ; page++) {
     const r = await admin.auth.admin.listUsers({ page, perPage: 1000 });
     if (r.error) throw new Error(`Cleanup daftar Auth gagal; run ${run} belum bersih.`);
-    users.push(...r.data.users.filter((u) => email.has(u.email)).map((u) => u.id));
+    users.push(...r.data.users.filter((u) => polaEmail.test(u.email)).map((u) => u.id));
     if (r.data.users.length < 1000) break;
   }
   const pengurus = cek(

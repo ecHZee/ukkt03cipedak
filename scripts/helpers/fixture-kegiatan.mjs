@@ -1,11 +1,11 @@
 import { createClient } from "@supabase/supabase-js";
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { parseEnv } from "node:util";
+import { bersihkanRunDatabase } from "./bersihkan-run-db.mjs";
+import { envUji } from "./db-uji.mjs";
 
 /** Fixture sementara; tidak menautkan atau mengubah pengurus/akun asli. */
 export async function buatFixtureKegiatan() {
-  const env = parseEnv(readFileSync(new URL("../../.env.local", import.meta.url), "utf8"));
+  const env = envUji();
   const opts = { auth: { persistSession: false, autoRefreshToken: false } };
   const admin = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, opts);
   const anon = createClient(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY, opts);
@@ -48,7 +48,6 @@ export async function buatFixtureKegiatan() {
         bidang_id,
         izin_kontribusi,
         aktif,
-        harus_ganti_password: false,
       });
       if (r.error) throw new Error(`Gagal membuat profil uji ${nama}: ${r.error.message}`);
       const client = createClient(env.SUPABASE_URL, env.SUPABASE_PUBLISHABLE_KEY, opts);
@@ -58,7 +57,7 @@ export async function buatFixtureKegiatan() {
     }
     return fixture;
   } catch (e) {
-    await bersihkanFixtureKegiatan(fixture);
+    await bersihkanRunDatabase(admin, run);
     throw e;
   }
 }

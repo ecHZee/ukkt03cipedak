@@ -17,6 +17,7 @@
  */
 import { createClient } from "@supabase/supabase-js";
 import { dataResetPassword, passwordSementara } from "../src/lib/reset-password.server.mjs";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline/promises";
 import { parseEnv } from "node:util";
@@ -35,38 +36,17 @@ const db = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
 const rl = createInterface({ input: process.stdin, output: process.stdout });
 const tanya = async (q) => (await rl.question(q)).trim();
 
-/** Input tersembunyi: keluaran readline dibisukan, hanya "*" yang ditulis. */
-async function tanyaRahasia(q) {
-  const NL = String.fromCharCode(10);
-  const CR = String.fromCharCode(13);
-  const HAPUS_BARIS = String.fromCharCode(27) + "[K";
-  process.stdout.write(q);
-  const asli = rl._writeToOutput;
-  rl._writeToOutput = (str) => {
-    if (str.includes(NL) || str.includes(CR)) return process.stdout.write(NL);
-    process.stdout.write(CR + q + "*".repeat(rl.line.length) + HAPUS_BARIS);
-  };
-  try {
-    return await rl.question("");
-  } finally {
-    rl._writeToOutput = asli;
-  }
-}
-
-async function tanyaPasswordBaru() {
-  for (;;) {
-    const p1 = await tanyaRahasia("Password (min. 10 karakter, huruf + angka): ");
-    if (p1.length < 10 || !/[a-zA-Z]/.test(p1) || !/[0-9]/.test(p1)) {
-      console.log("  ✖ Minimal 10 karakter, gabungan huruf dan angka.");
-      continue;
-    }
-    const p2 = await tanyaRahasia("Ulangi password: ");
-    if (p1 !== p2) {
-      console.log("  ✖ Tidak sama, ulangi.");
-      continue;
-    }
-    return p1;
-  }
+function simpanPasswordAwal(identitas, password) {
+  const tanggal = new Date().toISOString().slice(0, 10);
+  const file = `rahasia/akun-awal-${tanggal}-${randomUUID()}.csv`;
+  const kolom = [identitas, password].map((nilai) => `"${nilai.replaceAll('"', '""')}"`);
+  mkdirSync("rahasia", { recursive: true });
+  writeFileSync(file, `\uFEFFusername,password_awal\n${kolom.join(",")}\n`, {
+    encoding: "utf8",
+    flag: "wx",
+    mode: 0o600,
+  });
+  return file;
 }
 
 // ------------------------------------------------------------------ utilitas
@@ -226,7 +206,8 @@ async function buat() {
   const nama = await tanya("Nama tampilan: ");
   if (!nama) throw new Error("Nama wajib diisi");
   const superAdmin = (await tanya("Jadikan Super Admin? (y/N): ")).toLowerCase() === "y";
-  const password = await tanyaPasswordBaru();
+  const password = passwordSementara();
+  const file = simpanPasswordAwal(username, password);
   const { data, error } = await db.auth.admin.createUser({
     email: emailAsli || emailDari(username),
     password,
@@ -238,14 +219,14 @@ async function buat() {
     username,
     nama_tampilan: nama,
     role: superAdmin ? "super_admin" : "anggota",
-    harus_ganti_password: false,
+    harus_ganti_password: true,
   });
   if (p.error) {
     await db.auth.admin.deleteUser(data.user.id);
     throw p.error;
   }
   console.log(
-    `\n✅ Akun dibuat: ${username}${superAdmin ? " (Super Admin)" : ""}. Login di /login`,
+    `\n✅ Akun dibuat: ${username}${superAdmin ? " (Super Admin)" : ""}. Password awal tersimpan di ${file}.`,
   );
   if (!superAdmin) {
     console.log("   Tautkan ke data pengurus (profiles.pengurus_id) agar role mengikuti jabatan.");
@@ -307,11 +288,12 @@ async function reset(identitas) {
   console.log(`\n🔑 Ganti password ${a.username ?? identitas}`);
   const versi = await db.rpc("status_akses_akun");
   if (versi.error) throw new Error("Migrasi penjagaan password belum tersedia. Reset dibatalkan.");
-  const password = await tanyaPasswordBaru();
+  const password = passwordSementara();
+  const file = simpanPasswordAwal(a.username ?? identitas, password);
   const { error } = await db.auth.admin.updateUserById(a.id, dataResetPassword(password));
   if (error)
-    throw new Error("Reset belum terkonfirmasi. Periksa status akun sebelum mencoba lagi.");
-  console.log("✅ Password diganti. Pemilik akun harus masuk lagi dan mengganti password.");
+    throw new Error(`Reset belum terkonfirmasi. Periksa status akun sebelum membagikan ${file}.`);
+  console.log(`✅ Password sementara tersimpan di ${file}. Akun wajib menggantinya saat masuk.`);
 }
 
 async function ubahAktif(identitas, aktif) {

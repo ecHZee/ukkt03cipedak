@@ -105,8 +105,11 @@ test("galat reset tidak mencatat sukses atau mengklaim password lama masih berla
   assert.equal(keadaan.flag, false);
 });
 test("generator sementara memenuhi format dan mempunyai keluaran yang beragam", () => {
-  const kumpulan = Array.from({ length: 64 }, passwordSementara);
-  for (const password of kumpulan) assert.match(password, /^Aa1![A-Za-z0-9_-]{32}$/);
+  const kumpulan = Array.from({ length: 1_000 }, passwordSementara);
+  for (const password of kumpulan) {
+    assert(/^Aa1![A-Za-z0-9_-]{32}$/.test(password), "Format password sementara berubah.");
+    assert.equal(Buffer.from(password.slice(4), "base64url").length, 24);
+  }
   assert.equal(new Set(kumpulan).size, kumpulan.length);
 });
 test("gagal ban tidak dilaporkan sukses; database tetap menutup akses", async () => {

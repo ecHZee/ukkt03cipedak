@@ -52,6 +52,7 @@ function gagal(error: { code?: string; message?: string } | null): never {
     "Bidang album",
     "Maksimal 200",
     "Selesaikan/bersihkan",
+    "Kuota galeri",
     "File sudah",
     "Bersihkan unggahan",
     "Hapus media",

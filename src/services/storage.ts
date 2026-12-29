@@ -72,7 +72,9 @@ async function unggah(
     .upload(path, isi, { contentType, cacheControl, upsert: false });
   if (error) {
     if (/row-level security|unauthorized|403/i.test(error.message)) {
-      throw new Error("Kamu tidak punya izin mengunggah ke folder ini.");
+      throw new Error(
+        "Unggahan ditolak. Kamu tidak punya izin ke folder ini, atau jatah file-mu sudah penuh.",
+      );
     }
     throw new Error(`Gagal mengunggah: ${error.message}`);
   }
@@ -189,8 +191,21 @@ export async function unggahAsetSitus(file: File, akunId: string, logo = false) 
 }
 
 export async function hapusFile(bucket: string, paths: string[]) {
-  const { error } = await supabase.storage.from(bucket).remove(paths);
+  const daftar = [...new Set(paths)];
+  if (daftar.length === 0) return;
+
+  const storage = supabase.storage.from(bucket);
+  const { data, error } = await storage.remove(daftar);
   if (error) throw new Error(`Gagal menghapus file: ${error.message}`);
+  if (data.length >= daftar.length) return;
+
+  const terhapus = new Set(data.map((file) => file.name));
+  for (const path of daftar) {
+    if (terhapus.has(path)) continue;
+    const { data: masihAda } = await storage.exists(path);
+    if (masihAda)
+      throw new Error("Gagal menghapus file: kamu tidak punya izin menghapus berkas ini.");
+  }
 }
 
 // ------------------------------------------------------------------ alamat file

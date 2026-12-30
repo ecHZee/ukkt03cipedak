@@ -397,6 +397,7 @@ test("header noindex mengikuti awalan fungsi server dalam build", async () => {
     "./lib/error-capture": { consumeLastCapturedError: () => null },
     "./lib/error-page": { renderErrorPage: () => "<p>Galat</p>" },
     "./lib/respons-dinamis": respons,
+    "./lib/header-keamanan": await muatTypescript("src/lib/header-keamanan.ts"),
     "./lib/prioritas-beranda": { aturPrioritasBeranda: (_req, response) => response },
     "./lib/pembatas.server": await muatTypescript("src/lib/pembatas.server.ts"),
     "@tanstack/react-start/server-entry": {
@@ -413,6 +414,41 @@ test("header noindex mengikuti awalan fungsi server dalam build", async () => {
   }
   const r = await api.default.fetch(new Request("https://web.invalid/_serverFn-lain"));
   assert.equal(r.headers.get("x-robots-tag"), null);
+});
+
+test("galat HTML memakai CSP report-only dan halaman tanpa skrip; CSP PDF tetap utuh", async () => {
+  const header = await muatTypescript("src/lib/header-keamanan.ts");
+  const { renderErrorPage } = await muatTypescript("src/lib/error-page.ts");
+  const nonce = header.buatNonceKeamanan();
+  const respons = header.pasangHeaderKeamanan(
+    new Response(renderErrorPage(), {
+      status: 500,
+      headers: { "content-type": "text/html; charset=utf-8" },
+    }),
+    nonce,
+  );
+  assert.equal(respons.status, 500);
+  assert.equal(respons.headers.get("x-frame-options"), "DENY");
+  assert.ok(
+    respons.headers.get("content-security-policy-report-only").includes("'nonce-" + nonce + "'"),
+  );
+  assert.equal(respons.headers.get("content-security-policy"), null);
+  const halaman = await respons.text();
+  assert.match(halaman, /lang="id"/);
+  assert.match(halaman, /href="\/"/);
+  assert.doesNotMatch(halaman, /<script|\son[a-z]+=/i);
+
+  const pdf = header.pasangHeaderKeamanan(
+    new Response(null, {
+      headers: {
+        "content-type": "application/pdf",
+        "content-security-policy": "default-src 'none'",
+      },
+    }),
+    nonce,
+  );
+  assert.equal(pdf.headers.get("content-security-policy"), "default-src 'none'");
+  assert.equal(pdf.headers.get("content-security-policy-report-only"), null);
 });
 
 test("prioritas tidak memproses API/admin/HEAD/error dan aman tanpa HTMLRewriter di dev", async () => {

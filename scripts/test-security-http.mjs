@@ -114,8 +114,36 @@ function susunKasus(daftar) {
   return kasus;
 }
 
+function nilaiHeader({ headers, isi }) {
+  assert.equal(headers["x-content-type-options"], "nosniff");
+  assert.equal(headers["referrer-policy"], "strict-origin");
+  assert.equal(
+    headers["permissions-policy"],
+    "camera=(), microphone=(), geolocation=(), payment=()",
+  );
+  assert.equal(headers["strict-transport-security"], "max-age=31536000");
+  const csp = headers["content-security-policy-report-only"];
+  if (headers["content-type"]?.split(";")[0] !== "text/html") {
+    assert.equal(csp, undefined);
+    assert.equal(headers["x-frame-options"], undefined);
+    return;
+  }
+  assert.equal(headers["x-frame-options"], "DENY");
+  assert.equal(headers["content-security-policy"], undefined);
+  assert.match(headers["cache-control"] ?? "", /\bprivate, no-store\b/);
+  assert.match(csp ?? "", /(?:^|; )frame-ancestors 'none'(?:;|$)/);
+  assert.match(csp, /script-src [^;]*'wasm-unsafe-eval'/);
+  const nonce = csp.match(/'nonce-([^']+)'/)?.[1];
+  assert.equal(Buffer.from(nonce ?? "", "base64").length, 16);
+  if (isi.includes('name="csp-nonce"')) {
+    assert.ok(isi.includes(`content="${nonce}"`));
+  }
+  return nonce;
+}
+
 function nilai({ jenis }, { status, headers, isi }, kueri) {
   const tipe = headers["content-type"]?.split(";")[0];
+  if (jenis !== "alamat") nilaiHeader({ headers, isi });
   if (jenis === "tolak") {
     assert.equal(status, 403);
     assert.equal(tipe, "text/plain");
@@ -202,6 +230,28 @@ async function jalankan() {
     const awal = kueri;
     await minta("/");
     assert.ok(kueri > awal, "Beranda tidak mencapai stub Supabase lokal");
+
+    const jalurHeader = [
+      "/",
+      "/login",
+      "/alamat-fixture-404",
+      "/robots.txt",
+      "/sitemap.xml",
+      "/media/fixture",
+      "/berkas/dokumen/fixture",
+      "/_serverFn/fixture",
+    ];
+    const nonce = [];
+    for (const path of jalurHeader) {
+      const respons = await minta(path);
+      const nilai = nilaiHeader(respons);
+      if (nilai) nonce.push(nilai);
+      console.log(`LULUS header ${path} (HTTP ${respons.status})`);
+    }
+    const nonceBaru = nilaiHeader(await minta("/"));
+    assert.ok(nonceBaru && !nonce.includes(nonceBaru));
+    assert.equal(nonce.length, new Set(nonce).size);
+    if (process.argv.includes("--header-saja")) return;
 
     const daftar = await bacaIdRpc(inventarisServerFn(akar));
     assert.equal(daftar.length, 33);

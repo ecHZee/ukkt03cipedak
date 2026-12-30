@@ -7,6 +7,11 @@ import { renderErrorPage } from "./lib/error-page";
 import { responsDinamis } from "./lib/respons-dinamis";
 import { aturPrioritasBeranda } from "./lib/prioritas-beranda";
 import { cekPembatas } from "./lib/pembatas.server";
+import {
+  buatNonceKeamanan,
+  denganNonceKeamanan,
+  pasangHeaderKeamanan,
+} from "./lib/header-keamanan";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -44,36 +49,40 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
 
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
+    const nonce = buatNonceKeamanan();
+    const amankan = (response: Response) => pasangHeaderKeamanan(response, nonce);
     try {
       const path = new URL(request.url).pathname;
       if (path === "/sitemap.xml" || path === "/robots.txt") {
-        return (await (await import("./seo/sitemap.server")).layaniSeo(request))!;
+        return amankan((await (await import("./seo/sitemap.server")).layaniSeo(request))!);
       }
       if (path.startsWith("/berkas/dokumen/")) {
         const ditolak = await cekPembatas(request, "berkas");
-        if (ditolak) return ditolak;
-        return await (await import("./services/dokumen-gateway.server")).layaniDokumen(request);
+        if (ditolak) return amankan(ditolak);
+        const { layaniDokumen } = await import("./services/dokumen-gateway.server");
+        return amankan(await layaniDokumen(request));
       }
       if (path.startsWith("/media/")) {
         const ditolak = await cekPembatas(request, "media");
-        if (ditolak) return ditolak;
+        if (ditolak) return amankan(ditolak);
       }
       if (path.startsWith("/media/situs/")) {
         const tugas = (ctx ?? request) as { waitUntil?: (p: Promise<unknown>) => void };
-        return await (
-          await import("./services/foto-beranda.server")
-        ).layaniFotoBeranda(request, {
-          waitUntil: tugas.waitUntil?.bind(tugas),
-        });
+        const { layaniFotoBeranda } = await import("./services/foto-beranda.server");
+        return amankan(
+          await layaniFotoBeranda(request, {
+            waitUntil: tugas.waitUntil?.bind(tugas),
+          }),
+        );
       }
       if (path.startsWith("/media/")) {
         const { layaniMedia } = await import("./services/media-gateway.server");
         // Nitro memanggil fetch(req) dan menempelkan waitUntil pada Request, tanpa argumen ctx.
         const tugas = (ctx ?? request) as { waitUntil?: (p: Promise<unknown>) => void };
-        return await layaniMedia(request, { waitUntil: tugas.waitUntil?.bind(tugas) });
+        return amankan(await layaniMedia(request, { waitUntil: tugas.waitUntil?.bind(tugas) }));
       }
       const handler = await getServerEntry();
-      const response = await handler.fetch(request, env, ctx);
+      const response = await denganNonceKeamanan(nonce, () => handler.fetch(request, env, ctx));
       const hasil = responsDinamis(await normalizeCatastrophicSsrResponse(response));
       if (
         path === "/login" ||
@@ -85,18 +94,19 @@ export default {
         hasil.status >= 400
       )
         hasil.headers.set("X-Robots-Tag", "noindex, nofollow");
-      hasil.headers.set("Referrer-Policy", "strict-origin");
-      return aturPrioritasBeranda(request, hasil);
+      return amankan(aturPrioritasBeranda(request, hasil));
     } catch (error) {
       console.error(error);
-      return responsDinamis(
-        new Response(renderErrorPage(), {
-          status: 500,
-          headers: {
-            "content-type": "text/html; charset=utf-8",
-            "X-Robots-Tag": "noindex, nofollow",
-          },
-        }),
+      return amankan(
+        responsDinamis(
+          new Response(renderErrorPage(), {
+            status: 500,
+            headers: {
+              "content-type": "text/html; charset=utf-8",
+              "X-Robots-Tag": "noindex, nofollow",
+            },
+          }),
+        ),
       );
     }
   },

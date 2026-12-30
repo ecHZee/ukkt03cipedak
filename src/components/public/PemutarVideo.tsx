@@ -47,6 +47,7 @@ export function PemutarVideo({ media }: { media: MediaAlbum }) {
           src={embed.embedUrl}
           title={`${judul} — ${penyedia}`}
           loading="lazy"
+          sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
           allow="encrypted-media; fullscreen; picture-in-picture"
           allowFullScreen
           referrerPolicy="strict-origin-when-cross-origin"

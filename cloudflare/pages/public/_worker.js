@@ -1,10 +1,19 @@
 /** Pintu masuk Pages; aplikasi dan secret tetap berada di Worker katar-rw03. */
+const headerGalat = {
+  "Cache-Control": "no-store",
+  "Content-Type": "text/plain; charset=utf-8",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "strict-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+  "Strict-Transport-Security": "max-age=31536000",
+};
+
 export default {
   async fetch(request, env) {
     if (!env.KATAR_APP)
       return new Response("Layanan sedang disiapkan. Coba kembali sebentar lagi.", {
         status: 503,
-        headers: { "Cache-Control": "no-store" },
+        headers: headerGalat,
       });
     try {
       const response = await env.KATAR_APP.fetch(request);
@@ -41,7 +50,7 @@ export default {
     } catch {
       return new Response("Layanan belum dapat dihubungi. Silakan coba lagi.", {
         status: 502,
-        headers: { "Cache-Control": "no-store" },
+        headers: headerGalat,
       });
     }
   },

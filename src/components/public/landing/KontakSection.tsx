@@ -106,6 +106,7 @@ export function KontakSection() {
             title="Lokasi Karang Taruna RW 03 Cipedak"
             src={peta.sematan}
             loading="lazy"
+            sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
             referrerPolicy="no-referrer-when-downgrade"
             className="h-[360px] w-full border-0 lg:h-full lg:min-h-[420px]"
           />

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { BATAS_WEBP_MEDIA, cekWebp } from "@/lib/cek-webp.server";
 
 /** Hapus melalui Storage API agar metadata DAN objek hilang. Seluruh akses tetap memakai JWT/RLS. */
 export async function simpanFotoProfil(
@@ -30,12 +31,7 @@ export async function simpanFotoProfil(
       !/^[\w-]+\.webp$/.test(path.split("/")[2]))
   )
     throw new Error("Foto harus berada di folder profil milik sendiri.");
-  if (izin && path !== lama.foto_path) {
-    const nama = path!.split("/")[2];
-    const r = await db.storage.from("media").list(`profil/${userId}`, { search: nama, limit: 10 });
-    if (r.error || !r.data?.some((f) => f.id && f.name === nama))
-      throw new Error("Unggahan foto baru belum tersedia. Foto lama belum diubah; coba lagi.");
-  }
+  if (izin && path && path !== lama.foto_path) await cekWebp(db, path, BATAS_WEBP_MEDIA);
   if (lama.foto_path && (!izin || lama.foto_path !== path)) {
     if (
       !lama.foto_path.startsWith(`profil/${userId}/`) &&

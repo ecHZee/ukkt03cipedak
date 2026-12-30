@@ -1,5 +1,6 @@
 import { AwsClient } from "aws4fetch";
 import { thumbB2 } from "@/lib/galeri-admin";
+import { lokasiDiVideo, metadataDiWebp, PESAN_LOKASI } from "@/lib/metadata-lokasi";
 
 function konfigurasi() {
   const { B2_KEY_ID, B2_APPLICATION_KEY, B2_BUCKET, B2_ENDPOINT } = process.env;
@@ -48,14 +49,14 @@ export async function tandaGetB2(path: string, detik = 300) {
   url.searchParams.set("X-Amz-Expires", String(detik));
   return (await aws.sign(url, { aws: { signQuery: true } })).url;
 }
-export async function bacaB2(path: string, method = "GET", range?: string) {
+export async function bacaB2(path: string, method = "GET", range?: string, etag?: string) {
   const { aws, url } = alamat(path);
   return aws.fetch(url, {
     method,
     // Cache media dikendalikan gateway setelah cek izin. Fetch bertanda tangan harus
     // mencapai B2 dengan metode asli, termasuk HEAD saat cache Cloudflare masih dingin.
     cache: "no-store",
-    headers: range ? { Range: range } : {},
+    headers: { ...(range ? { Range: range } : {}), ...(etag ? { "If-Match": etag } : {}) },
     // Beri waktu streaming video besar; HEAD tetap cepat gagal saat jaringan bermasalah.
     signal: AbortSignal.timeout(method === "HEAD" ? 30_000 : 300_000),
   });
@@ -120,20 +121,33 @@ async function verifikasiObjek(path: string, mime: string, ukuran: number) {
     throw new Error("Berkas belum lengkap atau format/ukurannya berbeda. Coba unggah lagi.");
   const etag = head.headers.get("etag");
   if (!etag) throw new Error("Metadata berkas belum tersedia.");
-  const awal = await bacaB2(path, "GET", "bytes=0-31");
-  if (awal.status !== 206 || Number(awal.headers.get("content-length")) > 32) {
-    await awal.body?.cancel();
-    throw new Error("Verifikasi berkas gagal.");
+  const baca = async (awal: number, akhir: number) => {
+    const r = await bacaB2(path, "GET", `bytes=${awal}-${akhir - 1}`, etag);
+    if (
+      r.status !== 206 ||
+      r.headers.get("content-range") !== `bytes ${awal}-${akhir - 1}/${ukuran}` ||
+      Number(r.headers.get("content-length")) !== akhir - awal
+    ) {
+      await r.body?.cancel();
+      throw new Error("Verifikasi berkas gagal.");
+    }
+    const b = new Uint8Array(await r.arrayBuffer());
+    if (b.length !== akhir - awal) throw new Error("Verifikasi berkas gagal.");
+    return b;
+  };
+  if (mime === "image/webp") {
+    if (await metadataDiWebp(baca, ukuran))
+      throw new Error("Foto masih menyimpan metadata EXIF atau XMP.");
+  } else if (mime === "video/webm") {
+    const b = await baca(0, Math.min(4, ukuran));
+    if (b[0] !== 0x1a || b[1] !== 0x45 || b[2] !== 0xdf || b[3] !== 0xa3)
+      throw new Error("Isi file tidak cocok dengan formatnya.");
+  } else {
+    const awal = await baca(0, Math.min(8, ukuran));
+    if (new TextDecoder().decode(awal.subarray(4, 8)) !== "ftyp")
+      throw new Error("Isi file tidak cocok dengan formatnya.");
+    if (await lokasiDiVideo(baca, ukuran)) throw new Error(PESAN_LOKASI);
   }
-  const b = new Uint8Array(await awal.arrayBuffer());
-  const teks = new TextDecoder();
-  const sah =
-    mime === "image/webp"
-      ? teks.decode(b.slice(0, 4)) === "RIFF" && teks.decode(b.slice(8, 12)) === "WEBP"
-      : mime === "video/webm"
-        ? b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3
-        : teks.decode(b.slice(4, 8)) === "ftyp";
-  if (!sah) throw new Error("Isi file tidak cocok dengan formatnya.");
   return etag;
 }
 async function salinTerverifikasi(staging: string, final: string, mime: string, ukuran: number) {

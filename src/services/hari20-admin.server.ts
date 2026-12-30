@@ -4,6 +4,7 @@ import { supabaseAdmin as admin } from "@/integrations/supabase/client.server";
 import { aksesAdmin } from "./akses-admin.server";
 import { bolehKelolaKegiatan, bolehTerbitKegiatan } from "@/lib/kegiatan-admin";
 import { pathArsip, type DokumenForm, type PengurusForm } from "@/lib/hari20-admin";
+import { BATAS_WEBP_MEDIA, cekWebp } from "@/lib/cek-webp.server";
 type Client = SupabaseClient<Database>;
 const bph = (a: Awaited<ReturnType<typeof aksesAdmin>>) =>
   a.role === "super_admin" || (a.role === "admin" && !a.bidangId);
@@ -216,11 +217,7 @@ export async function simpanPengurus(db: Client, uid: string, data: PengurusForm
   if (data.foto_path && data.foto_path !== lama?.foto_path) {
     if (!data.id || !new RegExp(`^pengurus/${data.id}/[a-zA-Z0-9-]+\\.webp$`).test(data.foto_path))
       throw new Error("Foto harus dari unggahan pengurus ini.");
-    const r = await db.storage
-      .from("media")
-      .list(`pengurus/${data.id}`, { search: data.foto_path.split("/")[2] });
-    if (r.error || !r.data?.some((x) => x.name === data.foto_path!.split("/")[2]))
-      throw new Error("Foto baru belum tersedia.");
+    await cekWebp(db, data.foto_path, BATAS_WEBP_MEDIA);
   }
   if (lama?.foto_path && (!data.izin_foto || lama.foto_path !== data.foto_path)) {
     const p = await admin.from("profiles").select("id").eq("pengurus_id", lama.id);

@@ -14,6 +14,7 @@ const files = [
   "test-kegiatan-admin.mjs",
   "test-ketahanan-akun.mjs",
   "test-konten-detail.mjs",
+  "test-metadata-lokasi.mjs",
   "test-organisasi.mjs",
   "test-pengaturan.mjs",
   "test-penolakan.mjs",

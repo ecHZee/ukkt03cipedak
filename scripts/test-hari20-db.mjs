@@ -213,6 +213,33 @@ try {
         s.simpanPengurus(f.akun[nama].client, f.akun[nama].id, { ...p, versi: p.updated_at }),
       );
   });
+  await uji("PNG berlabel WebP ditolak untuk foto pengurus sebelum data disimpan", async () => {
+    const path = `pengurus/${p.id}/${randomUUID()}.webp`;
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j/0kAAAAASUVORK5CYII=",
+      "base64",
+    );
+    cek(
+      await f.akun.bph.client.storage
+        .from("media")
+        .upload(path, png, { contentType: "image/webp" }),
+    );
+    objek.push({ bucket: "media", path });
+    await assert.rejects(
+      () =>
+        s.simpanPengurus(f.akun.bph.client, f.akun.bph.id, {
+          ...p,
+          versi: p.updated_at,
+          foto_path: path,
+          izin_foto: true,
+        }),
+      /bukan WebP/,
+    );
+    const tetap = cek(
+      await f.admin.from("pengurus").select("foto_path,izin_foto").eq("id", p.id).single(),
+    );
+    assert.deepEqual(tetap, { foto_path: null, izin_foto: false });
+  });
   await uji("RPC langsung tidak menonaktifkan pengurus sambil membiarkan izin foto", async () => {
     p = cek(
       await f.admin

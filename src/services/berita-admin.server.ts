@@ -7,6 +7,7 @@ import {
   type BeritaAdmin,
 } from "@/lib/berita-admin";
 import type { AksesKegiatan } from "@/lib/kegiatan-admin";
+import { BATAS_WEBP_MEDIA, cekWebp } from "@/lib/cek-webp.server";
 
 type Client = SupabaseClient<Database>;
 async function aksesBerita(db: Client, userId: string): Promise<AksesKegiatan> {
@@ -82,6 +83,10 @@ export async function simpanBerita(db: Client, userId: string, d: FormulirBerita
       thumbPath !== path.replace(/\.webp$/, "_thumb.webp")
     )
       throw new Error("Sampul harus berasal dari unggahan milik sendiri.");
+    await Promise.all([
+      cekWebp(db, path, BATAS_WEBP_MEDIA),
+      cekWebp(db, thumbPath, BATAS_WEBP_MEDIA),
+    ]);
   }
   const { sampul, ...nilai } = d;
   const { data, error } = await db.rpc("simpan_berita_admin", {

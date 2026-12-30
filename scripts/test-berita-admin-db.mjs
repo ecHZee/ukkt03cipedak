@@ -107,6 +107,10 @@ try {
     }
   });
   const img = Buffer.from("UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA", "base64");
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j/0kAAAAASUVORK5CYII=",
+    "base64",
+  );
   const path = `berita/${f.akun.anggota.id}/uji-${f.run}.webp`,
     thumbPath = path.replace(".webp", "_thumb.webp");
   for (const p of [path, thumbPath]) {
@@ -124,6 +128,28 @@ try {
     ukuranByte: img.length,
     caption: "Gambar sintetis",
   };
+  await uji("PNG berlabel WebP ditolak pada sampul maupun thumbnail", async () => {
+    const storage = f.akun.anggota.client.storage.from("media");
+    for (const thumbnailPalsu of [false, true]) {
+      const utama = `berita/${f.akun.anggota.id}/format-${f.run}-${thumbnailPalsu}.webp`;
+      const thumb = utama.replace(".webp", "_thumb.webp");
+      for (const [p, isi] of [
+        [utama, thumbnailPalsu ? img : png],
+        [thumb, thumbnailPalsu ? png : img],
+      ]) {
+        assert.ifError((await storage.upload(p, isi, { contentType: "image/webp" })).error);
+        berkas.push(p);
+      }
+      await assert.rejects(
+        () =>
+          simpan("anggota", {
+            slug: `uji-h18-format-${f.run}-${thumbnailPalsu}`,
+            sampul: { ...sampul, path: utama, thumbPath: thumb },
+          }),
+        /bukan WebP/,
+      );
+    }
+  });
   await uji("sampul dan berita disimpan atomik", async () => {
     const r = await simpan("anggota", { slug: `uji-h18-sampul-${f.run}`, sampul });
     const d = await row(r.id);
@@ -192,6 +218,17 @@ try {
   );
   await uji("profil aktif menerima foto sendiri", async () => {
     await foto.simpanFotoProfil(f.akun.anggota.client, f.akun.anggota.id, photo, true);
+  });
+  await uji("PNG berlabel WebP ditolak untuk profil dan foto lama tetap ada", async () => {
+    const palsu = `profil/${f.akun.anggota.id}/format-${f.run}.webp`;
+    const storage = f.akun.anggota.client.storage.from("media");
+    assert.ifError((await storage.upload(palsu, png, { contentType: "image/webp" })).error);
+    berkas.push(palsu);
+    await assert.rejects(
+      () => foto.simpanFotoProfil(f.akun.anggota.client, f.akun.anggota.id, palsu, true),
+      /bukan WebP/,
+    );
+    assert.equal((await storage.exists(photo)).data, true);
   });
   await uji("ganti foto membersihkan objek sebelumnya", async () => {
     const baru = `profil/${f.akun.anggota.id}/ganti-${f.run}.webp`;

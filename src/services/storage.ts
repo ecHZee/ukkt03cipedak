@@ -8,6 +8,7 @@
  */
 import { supabase } from "@/integrations/supabase/client";
 import { kanvasWebp } from "@/lib/kanvas-webp";
+import { bersihkanVideoLokasi } from "@/lib/metadata-lokasi";
 
 export const BATAS = {
   fotoSisiTerpanjang: 1920,
@@ -222,14 +223,19 @@ export async function unggahMediaAlbum(
   cekFileAlbum(file);
   signal.throwIfAborted();
   progres(0, "Menyiapkan");
+  const sumber =
+    file.type === "video/mp4" || file.type === "video/quicktime"
+      ? await bersihkanVideoLokasi(file)
+      : file;
+  signal.throwIfAborted();
   const hash = Array.from(
-    new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer())),
+    new Uint8Array(await crypto.subtle.digest("SHA-256", await sumber.arrayBuffer())),
     (b) => b.toString(16).padStart(2, "0"),
   ).join("");
   signal.throwIfAborted();
   const foto = file.type.startsWith("image/") ? await kompresFoto(file) : null;
   signal.throwIfAborted();
-  const utama = foto?.utama ?? file;
+  const utama = foto?.utama ?? sumber;
   const metadata = {
     album_id: albumId,
     hash_sumber: hash,

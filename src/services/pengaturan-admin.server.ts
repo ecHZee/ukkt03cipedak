@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
 import { supabaseAdmin as admin } from "@/integrations/supabase/client.server";
 import { aksesAdmin } from "./akses-admin.server";
+import { cekWebp } from "@/lib/cek-webp.server";
 import {
   KUNCI_SITUS,
   isianDariBaris,
@@ -9,7 +10,6 @@ import {
   pathAsetSitus,
   ringkasAudit,
   filterAudit,
-  headerWebpSah,
   type IsianSitus,
 } from "@/lib/pengaturan-admin";
 import type { z } from "zod";
@@ -36,13 +36,6 @@ export async function ruangPengaturan(db: Client, uid: string) {
     tertunda: s.count ?? 0,
   };
 }
-async function cekWebp(path: string) {
-  const r = await admin.storage.from("media").download(path);
-  if (r.error || !r.data || r.data.size > 2097152)
-    throw new Error("Gambar belum terunggah lengkap.");
-  const h = new Uint8Array(await r.data.slice(0, 12).arrayBuffer());
-  if (!headerWebpSah(h)) throw new Error("Isi gambar bukan WebP yang benar.");
-}
 export async function simpanPengaturan(
   db: Client,
   uid: string,
@@ -54,7 +47,7 @@ export async function simpanPengaturan(
     if (!pathTampilan(lama.nilai["situs.tampilan"]).includes(path)) {
       if (!path.startsWith(`pengaturan/${uid}/`))
         throw new Error("Pilih gambar dari unggahan sendiri.");
-      await cekWebp(path);
+      await cekWebp(admin, path, 2 * 1024 * 1024);
     }
   }
   const r = await db.rpc("simpan_pengaturan_situs", {

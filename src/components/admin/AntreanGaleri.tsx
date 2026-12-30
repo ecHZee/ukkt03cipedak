@@ -153,6 +153,10 @@ export function AntreanGaleri({
         20 MB dikompres menjadi WebP 1920 px. Video MP4/WebM/MOV maksimal 200 MB; MP4/WebM paling
         mudah diputar. File asli tetap di Drive.
       </p>
+      <p className="text-sm text-ink-muted">
+        Video yang masih menyimpan lokasi, termasuk sebagian video iPhone, perlu dibagikan lewat
+        tautan YouTube, Instagram, atau TikTok.
+      </p>
       <label className="block text-sm font-semibold">
         Pilih file dokumentasi
         <input

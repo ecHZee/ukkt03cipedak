@@ -7,6 +7,7 @@
  * Hak tulis per folder ditegakkan kebijakan storage di database.
  */
 import { supabase } from "@/integrations/supabase/client";
+import { kanvasWebp } from "@/lib/kanvas-webp";
 
 export const BATAS = {
   fotoSisiTerpanjang: 1920,
@@ -40,8 +41,7 @@ async function keWebp(bitmap: ImageBitmap, sisiMaks: number, kualitas: number) {
   const ctx = canvas.getContext("2d");
   if (!ctx) throw new Error("Browser tidak mendukung pemrosesan gambar");
   ctx.drawImage(bitmap, 0, 0, lebar, tinggi);
-  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/webp", kualitas));
-  if (!blob) throw new Error("Gagal mengompres foto");
+  const blob = await kanvasWebp(ctx, kualitas);
   return { blob, lebar, tinggi };
 }
 

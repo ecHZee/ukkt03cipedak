@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { useIsianBelumDisimpan } from "@/hooks/use-isian-belum-disimpan";
 import { PeringatanIsian } from "./PeringatanIsian";
 import { areaPotret } from "@/lib/crop-potret";
+import { kanvasWebp } from "@/lib/kanvas-webp";
 /** Pemilihan belum mengunggah apa pun; parent menyimpan sesudah persetujuan foto. */
 export function CropFoto({
   onPilih,
@@ -54,8 +55,7 @@ export function CropFoto({
       const ctx = c.getContext("2d");
       if (!ctx) throw new Error("Pemrosesan foto belum tersedia.");
       ctx.drawImage(img.current, area.sx, area.sy, area.sw, area.sh, 0, 0, c.width, c.height);
-      const b = await new Promise<Blob | null>((r) => c.toBlob(r, "image/webp", 0.85));
-      if (!b) throw new Error("Foto belum dapat dirapikan.");
+      const b = await kanvasWebp(ctx, 0.85);
       onPilih(new File([b], "potret.webp", { type: "image/webp" }));
       setFile(null);
     } catch (e) {

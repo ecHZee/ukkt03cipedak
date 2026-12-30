@@ -13,6 +13,12 @@
   "ratelimits": [
     { "name": "BATAS_MEDIA", "namespace_id": "12001", "simple": { "limit": 120, "period": 60 } },
     { "name": "BATAS_BERKAS", "namespace_id": "12002", "simple": { "limit": 30, "period": 60 } },
+    { "name": "BATAS_PUBLIK", "namespace_id": "12003", "simple": { "limit": 120, "period": 60 } },
+    {
+      "name": "BATAS_SERVER_FN",
+      "namespace_id": "12004",
+      "simple": { "limit": 240, "period": 60 },
+    },
   ],
   // Nama tujuan publik; dua kunci B2 tetap Runtime Secrets, tidak pernah ada di repo/build vars.
   "vars": {

@@ -468,6 +468,44 @@ test("header noindex mengikuti awalan fungsi server dalam build", async () => {
   assert.equal(r.headers.get("x-robots-tag"), null);
 });
 
+test("pembatas halaman publik dan RPC memakai ambang independen dan respons 429", async (t) => {
+  const { cekPembatas } = await muatTypescript("src/lib/pembatas.server.ts");
+  const envLama = globalThis.__env__;
+  t.after(() => {
+    if (envLama === undefined) delete globalThis.__env__;
+    else globalThis.__env__ = envLama;
+  });
+  function batas(jumlah) {
+    const hitungan = new Map();
+    return {
+      limit: async ({ key }) => {
+        const hit = (hitungan.get(key) ?? 0) + 1;
+        hitungan.set(key, hit);
+        return { success: hit <= jumlah };
+      },
+    };
+  }
+  globalThis.__env__ = { BATAS_PUBLIK: batas(120), BATAS_SERVER_FN: batas(240) };
+  const request = new Request("https://web.invalid/", {
+    headers: { "CF-Connecting-IP": "192.0.2.1" },
+  });
+  for (const [kelompok, ambang] of [
+    ["publik", 120],
+    ["serverFn", 240],
+  ]) {
+    for (let i = 0; i < ambang; i++) assert.equal(await cekPembatas(request, kelompok), null);
+    const ditolak = await cekPembatas(request, kelompok);
+    assert.equal(ditolak.status, 429);
+    assert.equal(ditolak.headers.get("retry-after"), "60");
+    assert.equal(ditolak.headers.get("cache-control"), "no-store");
+    assert.match(await ditolak.text(), /Terlalu banyak permintaan/);
+  }
+  const ipLain = new Request("https://web.invalid/", {
+    headers: { "CF-Connecting-IP": "192.0.2.2" },
+  });
+  assert.equal(await cekPembatas(ipLain, "publik"), null);
+});
+
 test("galat HTML memakai CSP report-only dan halaman tanpa skrip; CSP PDF tetap utuh", async () => {
   const header = await muatTypescript("src/lib/header-keamanan.ts");
   const { renderErrorPage } = await muatTypescript("src/lib/error-page.ts");

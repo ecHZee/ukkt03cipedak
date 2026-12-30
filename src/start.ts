@@ -3,13 +3,22 @@ import { createStart, createMiddleware } from "@tanstack/react-start";
 import { renderErrorPage } from "./lib/error-page";
 import { lampirkanSesiRpc } from "@/lib/otentikasi-rpc";
 import { SERVER_FN_BASE } from "./constants/routes";
+import { cekPembatas } from "./lib/pembatas.server";
+
+function jalurServerFn(path: string) {
+  return path === SERVER_FN_BASE || path.startsWith(SERVER_FN_BASE + "/");
+}
 
 /**
  * SEC-01, lapis sementara: server function cuma menerima panggilan RPC resmi dari aplikasi.
  * `pathname` di sini sudah diterjemahkan framework, jadi alamat yang di-encode ikut tertangkap.
  * Header ini bisa dipasang skrip, jadi BUKAN autentikasi. Perbaikan akarnya upgrade TanStack Start.
  */
-const tolakServerFnMentah = createMiddleware().server(({ request, pathname, next }) => {
+const tolakServerFnMentah = createMiddleware().server(async ({ request, pathname, next }) => {
+  if (jalurServerFn(pathname)) {
+    const ditolak = await cekPembatas(request, "serverFn");
+    if (ditolak) return ditolak;
+  }
   if (
     pathname.startsWith(SERVER_FN_BASE) &&
     (request.headers.get("x-tsr-serverFn") !== "true" ||
@@ -26,8 +35,19 @@ const tolakServerFnMentah = createMiddleware().server(({ request, pathname, next
   return next();
 });
 
-const errorMiddleware = createMiddleware().server(async ({ next }) => {
+const errorMiddleware = createMiddleware().server(async ({ request, pathname, next }) => {
   try {
+    const path = pathname.replace(/\/$/, "");
+    if (
+      !jalurServerFn(pathname) &&
+      path !== "/admin" &&
+      !path.startsWith("/admin/") &&
+      path !== "/login" &&
+      path !== "/ganti-password"
+    ) {
+      const ditolak = await cekPembatas(request, "publik");
+      if (ditolak) return ditolak;
+    }
     return await next();
   } catch (error) {
     if (error != null && typeof error === "object" && "statusCode" in error) {

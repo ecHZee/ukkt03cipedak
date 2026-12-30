@@ -54,9 +54,10 @@ export async function layaniFotoBeranda(
   if (!polaFotoBeranda.test(path)) return tolak();
   try {
     if ((await (opsi?.aktif ?? ambilFotoAktif)()) !== path) return tolak();
-    const cache =
-      opsi?.cache ??
-      (globalThis.caches as (CacheStorage & { default?: Cache }) | undefined)?.default;
+    const cache = request.headers.has("Authorization")
+      ? undefined
+      : (opsi?.cache ??
+        (globalThis.caches as (CacheStorage & { default?: Cache }) | undefined)?.default);
     const key = kunciCacheFotoBeranda(path);
     const kirim = (r: Response, status: string) => {
       const headers = new Headers(noStore);

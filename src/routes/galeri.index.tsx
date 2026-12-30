@@ -10,8 +10,7 @@ import { Placeholder } from "@/components/public/Placeholder";
 import { FotoGaleri } from "@/components/public/FotoGaleri";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { gayaBidang } from "@/domains/program/style";
-import { ambilAlbum } from "@/services/konten";
-import { ambilBidang } from "@/services/organisasi";
+import { daftarAlbum } from "@/services/daftar-publik";
 import { generateMetadata } from "@/seo/generateMetadata";
 
 export const Route = createFileRoute("/galeri/")({
@@ -23,10 +22,7 @@ export const Route = createFileRoute("/galeri/")({
       path: "/galeri",
     }),
   loaderDeps: ({ search }) => search,
-  loader: async ({ deps }) => {
-    const [album, bidang] = await Promise.all([ambilAlbum(deps), ambilBidang()]);
-    return { album, bidang };
-  },
+  loader: ({ deps }) => daftarAlbum(deps),
   component: DaftarAlbum,
 });
 

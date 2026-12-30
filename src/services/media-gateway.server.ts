@@ -77,9 +77,10 @@ export async function layaniMedia(
       if (!thumb && info.ukuran != null) headers.set("Content-Length", String(info.ukuran));
       return new Response(null, { headers });
     }
-    const cache =
-      opsi?.cache ??
-      (globalThis.caches as (CacheStorage & { default?: Cache }) | undefined)?.default;
+    const cache = request.headers.has("Authorization")
+      ? undefined
+      : (opsi?.cache ??
+        (globalThis.caches as (CacheStorage & { default?: Cache }) | undefined)?.default);
     const key = new Request(`https://katar-rw03.ukktrw03cipedak.workers.dev/media/${path}`, {
       headers: range ? { Range: range } : {},
     });

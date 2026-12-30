@@ -10,8 +10,8 @@ import { KartuDokumen } from "@/components/public/KartuDokumen";
 import { EmptyState } from "@/components/shared/EmptyState";
 import { DOKUMEN_KATEGORI_LABEL, type DokumenKategori } from "@/domains/dokumen/types";
 import { bacaFilterArsip } from "@/lib/filter-publik";
-import { ambilDokumenArsip, ambilDokumenPublik } from "@/services/konten";
-import { ambilBidang } from "@/services/organisasi";
+import { ambilDokumenArsip } from "@/services/konten";
+import { daftarDokumenPublik } from "@/services/daftar-publik";
 import { useSesiPublik } from "@/hooks/use-sesi-publik";
 import { cn } from "@/lib/utils";
 import { PenyediaCacheArsip } from "@/components/public/PenyediaCacheArsip";
@@ -27,10 +27,7 @@ export const Route = createFileRoute("/arsip")({
     }),
   // Loader SSR hanya publik. Dokumen bersesi tidak pernah diserialisasi ke HTML atau cache route.
   loaderDeps: ({ search }) => search,
-  loader: async ({ deps }) => {
-    const [dokumen, bidang] = await Promise.all([ambilDokumenPublik(deps), ambilBidang()]);
-    return { dokumen, bidang };
-  },
+  loader: ({ deps }) => daftarDokumenPublik(deps),
   component: ArsipPage,
 });
 

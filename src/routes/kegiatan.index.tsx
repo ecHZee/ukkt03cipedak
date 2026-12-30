@@ -5,8 +5,7 @@ import { PageShell } from "@/components/public/PageShell";
 import { PageHero } from "@/components/public/PageHero";
 import { useSitus } from "@/hooks/use-situs";
 import type { KegiatanTahap } from "@/domains/konten/types";
-import { ambilKegiatan } from "@/services/konten";
-import { ambilBidang } from "@/services/organisasi";
+import { daftarKegiatan } from "@/services/daftar-publik";
 import { FilterBidang } from "@/components/public/FilterBidang";
 import { PaginasiPublik } from "@/components/public/PaginasiPublik";
 import { bacaFilterKegiatan } from "@/lib/filter-publik";
@@ -21,10 +20,7 @@ export const Route = createFileRoute("/kegiatan/")({
       path: "/kegiatan",
     }),
   loaderDeps: ({ search }) => search,
-  loader: async ({ deps }) => {
-    const [kegiatan, bidang] = await Promise.all([ambilKegiatan(deps), ambilBidang()]);
-    return { kegiatan, bidang };
-  },
+  loader: ({ deps }) => daftarKegiatan(deps),
   component: KegiatanPage,
 });
 

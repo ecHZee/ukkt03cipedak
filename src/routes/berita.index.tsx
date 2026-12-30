@@ -6,8 +6,7 @@ import { PageHero } from "@/components/public/PageHero";
 import { Placeholder } from "@/components/public/Placeholder";
 import { FotoGaleri } from "@/components/public/FotoGaleri";
 import type { Berita } from "@/domains/konten/types";
-import { ambilBerita } from "@/services/konten";
-import { ambilBidang } from "@/services/organisasi";
+import { daftarBerita } from "@/services/daftar-publik";
 import { FilterBidang } from "@/components/public/FilterBidang";
 import { PaginasiPublik } from "@/components/public/PaginasiPublik";
 import { bacaFilterBerita } from "@/lib/filter-publik";
@@ -22,10 +21,7 @@ export const Route = createFileRoute("/berita/")({
       path: "/berita",
     }),
   loaderDeps: ({ search }) => search,
-  loader: async ({ deps }) => {
-    const [berita, bidang] = await Promise.all([ambilBerita(deps), ambilBidang()]);
-    return { berita, bidang };
-  },
+  loader: ({ deps }) => daftarBerita(deps),
   component: BeritaPage,
 });
 

@@ -6,12 +6,17 @@ export const ambilSitusPublikFn = createServerFn({ method: "GET" }).handler(asyn
     import("./konten"),
     import("./organisasi"),
   ]);
-  const [pengaturan, periode] = await Promise.all([ambilPengaturan(), ambilPeriode()]);
-  const [{ getRequest }, { fotoUntukHtml }] = await Promise.all([
+  const [{ getRequest }, { fotoUntukHtml }, { dataPublik }] = await Promise.all([
     import("@tanstack/react-start/server"),
     import("./foto-html.server"),
+    import("./daftar-publik"),
   ]);
-  const fotoBerandaHtml = await fotoUntukHtml(getRequest(), pengaturan.fotoBeranda?.[0]?.path);
+  const request = getRequest();
+  const ambil = () => Promise.all([ambilPengaturan(), ambilPeriode()]);
+  // Pemeriksaan foto inline di beranda tetap memakai pengaturan segar.
+  const [pengaturan, periode] =
+    new URL(request.url).pathname === "/" ? await ambil() : await dataPublik("situs", {}, ambil);
+  const fotoBerandaHtml = await fotoUntukHtml(request, pengaturan.fotoBeranda?.[0]?.path);
   return {
     pengaturan,
     periodeAktif: periode.find((p) => p.aktif) ?? periode[0] ?? null,
@@ -24,13 +29,16 @@ export const ambilBerandaPublikFn = createServerFn({ method: "GET" }).handler(as
     { ambilAgendaRingkas, ambilBeritaBeranda, ambilAlbumBeranda, hitungKegiatanPublik },
     { ambilBidang, hitungPengurusAktif },
   ] = await Promise.all([import("./konten"), import("./organisasi")]);
-  const [agenda, berita, album, bidang, pengurusAktif, kegiatanTercatat] = await Promise.all([
-    ambilAgendaRingkas(),
-    ambilBeritaBeranda(),
-    ambilAlbumBeranda(),
-    ambilBidang(),
-    hitungPengurusAktif(),
-    hitungKegiatanPublik(),
-  ]);
-  return { agenda, berita, album, bidang, pengurusAktif, kegiatanTercatat };
+  const { dataPublik } = await import("./daftar-publik");
+  return dataPublik("beranda", {}, async () => {
+    const [agenda, berita, album, bidang, pengurusAktif, kegiatanTercatat] = await Promise.all([
+      ambilAgendaRingkas(),
+      ambilBeritaBeranda(),
+      ambilAlbumBeranda(),
+      ambilBidang(),
+      hitungPengurusAktif(),
+      hitungKegiatanPublik(),
+    ]);
+    return { agenda, berita, album, bidang, pengurusAktif, kegiatanTercatat };
+  });
 });

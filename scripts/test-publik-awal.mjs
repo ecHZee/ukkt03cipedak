@@ -124,6 +124,7 @@ test("loader situs tetap memilih periode aktif dan mengembalikan objek polos", a
   const calls = [];
   const api = await muat("src/services/publik.functions.ts", {
     "@tanstack/react-start": serverFn,
+    "./daftar-publik": { dataPublik: (_kelompok, _filter, ambil) => ambil() },
     "@tanstack/react-start/server": {
       getRequest: () => new Request("https://web.invalid/tentang"),
     },
@@ -156,6 +157,7 @@ test("loader situs tanpa periode tetap null dan kegagalan data tidak disamarkan"
   let gagal = false;
   const api = await muat("src/services/publik.functions.ts", {
     "@tanstack/react-start": serverFn,
+    "./daftar-publik": { dataPublik: (_kelompok, _filter, ambil) => ambil() },
     "@tanstack/react-start/server": {
       getRequest: () => new Request("https://web.invalid/tentang"),
     },
@@ -183,6 +185,7 @@ test("beranda meminta kueri publik default tanpa opsi semuaStatus atau data pema
     };
   const api = await muat("src/services/publik.functions.ts", {
     "@tanstack/react-start": serverFn,
+    "./daftar-publik": { dataPublik: (_kelompok, _filter, ambil) => ambil() },
     "@tanstack/react-start/server": {
       getRequest: () => new Request("https://web.invalid/tentang"),
     },
@@ -364,6 +367,53 @@ test("cache query Arsip tidak dibagi antardua render SSR", async () => {
   assert.equal(render(), "<span>kosong</span>");
   assert.notEqual(clients[0], clients[1]);
   clients.forEach((client) => client.clear());
+});
+
+test("cache SSR data menggabungkan Promise, menghapus error dan kedaluwarsa pada 45 detik", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  let request = new Request("https://web.invalid/kegiatan?acak=pertama");
+  const { simpanDataPublik } = await muatTypescript("src/services/daftar-publik.server.ts", {
+    "@tanstack/react-start/server": { getRequest: () => request },
+  });
+  let kueri = 0;
+  const ambil = async () => ++kueri;
+  const pertama = simpanDataPublik("kegiatan", ambil);
+  request = new Request("https://web.invalid/kegiatan?acak=kedua");
+  assert.equal(simpanDataPublik("kegiatan", ambil), pertama);
+  assert.equal(await pertama, 1);
+  t.mock.timers.tick(44_999);
+  assert.equal(await simpanDataPublik("kegiatan", ambil), 1);
+  t.mock.timers.tick(1);
+  assert.equal(await simpanDataPublik("kegiatan", ambil), 2);
+
+  await assert.rejects(
+    simpanDataPublik("galat", async () => {
+      throw new Error("fixture galat");
+    }),
+    /fixture galat/,
+  );
+  assert.equal(await simpanDataPublik("galat", ambil), 3);
+
+  for (const [path, headers] of [
+    ["/kegiatan", { Authorization: "fixture" }],
+    ["/kegiatan", { Cookie: "fixture=1" }],
+    ["/admin", {}],
+    ["/login", {}],
+    ["/ganti-password", {}],
+    ["/_serverFn/fixture", {}],
+  ]) {
+    request = new Request("https://web.invalid" + path, { headers });
+    const awal = kueri;
+    assert.equal(await simpanDataPublik("kegiatan", ambil), awal + 1);
+    assert.equal(await simpanDataPublik("kegiatan", ambil), awal + 2);
+  }
+
+  request = new Request("https://web.invalid/kegiatan");
+  for (let i = 0; i < 200; i++) {
+    await simpanDataPublik("fixture-" + i, ambil);
+  }
+  const sebelum = kueri;
+  assert.equal(await simpanDataPublik("kegiatan", ambil), sebelum + 1);
 });
 
 test("prioritas beranda hanya mengubah petunjuk script, mempertahankan body/header/cache", async () => {

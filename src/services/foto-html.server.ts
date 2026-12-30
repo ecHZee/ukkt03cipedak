@@ -12,6 +12,7 @@ export async function fotoUntukHtml(
 ): Promise<string | null> {
   if (
     request.method !== "GET" ||
+    request.headers.has("Authorization") ||
     new URL(request.url).pathname !== "/" ||
     !path ||
     !polaFotoBeranda.test(path) ||

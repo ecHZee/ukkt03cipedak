@@ -62,7 +62,11 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
 export default {
   async fetch(request: Request, _env: unknown, ctx: unknown) {
     const nonce = buatNonceKeamanan();
-    const amankan = (response: Response) => pasangHeaderKeamanan(response, nonce);
+    const amankan = (response: Response) =>
+      pasangHeaderKeamanan(
+        request.headers.has("Authorization") ? responsDinamis(response) : response,
+        nonce,
+      );
     try {
       const path = new URL(request.url).pathname;
       if (slugDetailTerlaluPanjang(path)) {

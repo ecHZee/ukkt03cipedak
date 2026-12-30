@@ -9,6 +9,7 @@ const files = [
   "test-foto-beranda.mjs",
   "test-galeri-admin.mjs",
   "test-galeri.mjs",
+  "test-gateway-hemat.mjs",
   "test-hari20.mjs",
   "test-kegiatan-admin.mjs",
   "test-ketahanan-akun.mjs",

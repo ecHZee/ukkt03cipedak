@@ -6,6 +6,7 @@ import { consumeLastCapturedError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
 import { responsDinamis } from "./lib/respons-dinamis";
 import { aturPrioritasBeranda } from "./lib/prioritas-beranda";
+import { cekPembatas } from "./lib/pembatas.server";
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -48,8 +49,14 @@ export default {
       if (path === "/sitemap.xml" || path === "/robots.txt") {
         return (await (await import("./seo/sitemap.server")).layaniSeo(request))!;
       }
-      if (new URL(request.url).pathname.startsWith("/berkas/dokumen/")) {
+      if (path.startsWith("/berkas/dokumen/")) {
+        const ditolak = await cekPembatas(request, "berkas");
+        if (ditolak) return ditolak;
         return await (await import("./services/dokumen-gateway.server")).layaniDokumen(request);
+      }
+      if (path.startsWith("/media/")) {
+        const ditolak = await cekPembatas(request, "media");
+        if (ditolak) return ditolak;
       }
       if (path.startsWith("/media/situs/")) {
         const tugas = (ctx ?? request) as { waitUntil?: (p: Promise<unknown>) => void };
@@ -59,7 +66,7 @@ export default {
           waitUntil: tugas.waitUntil?.bind(tugas),
         });
       }
-      if (new URL(request.url).pathname.startsWith("/media/")) {
+      if (path.startsWith("/media/")) {
         const { layaniMedia } = await import("./services/media-gateway.server");
         // Nitro memanggil fetch(req) dan menempelkan waitUntil pada Request, tanpa argumen ctx.
         const tugas = (ctx ?? request) as { waitUntil?: (p: Promise<unknown>) => void };

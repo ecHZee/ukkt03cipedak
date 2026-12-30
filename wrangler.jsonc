@@ -10,9 +10,13 @@
   // Jangan hapus variabel yang diisi lewat dashboard saat deploy ulang.
   "keep_vars": true,
   "preview_urls": false,
+  "ratelimits": [
+    { "name": "BATAS_MEDIA", "namespace_id": "12001", "simple": { "limit": 120, "period": 60 } },
+    { "name": "BATAS_BERKAS", "namespace_id": "12002", "simple": { "limit": 30, "period": 60 } },
+  ],
   // Nama tujuan publik; dua kunci B2 tetap Runtime Secrets, tidak pernah ada di repo/build vars.
   "vars": {
     "B2_BUCKET": "katar-rw03-media",
-    "B2_ENDPOINT": "https://s3.us-west-004.backblazeb2.com"
+    "B2_ENDPOINT": "https://s3.us-west-004.backblazeb2.com",
   },
 }

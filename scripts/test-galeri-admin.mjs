@@ -224,7 +224,7 @@ test("GET kedua memakai cache tanpa membaca B2 lagi", async () => {
     cache,
     publik: async () => {
       cek++;
-      return true;
+      return { mime: "image/webp", ukuran: 12 };
     },
     baca: async () => {
       baca++;
@@ -253,7 +253,7 @@ test("Album ditarik tetap 404 walaupun cache berisi objek", async () => {
     {},
     {
       cache,
-      publik: async () => false,
+      publik: async () => null,
       baca: async () => {
         throw new Error("B2 tidak boleh dibaca");
       },
@@ -281,10 +281,10 @@ test("Path staging, SSRF, traversal dan metode tulis tidak menyentuh DB/B2", asy
     405,
   );
 });
-test("HEAD tanpa body dan Range dingin diteruskan; multipart range ditolak", async () => {
+test("HEAD dari database tanpa B2; Range tunggal diteruskan dan multipart ditolak", async () => {
   const panggilan = [],
     opsi = {
-      publik: async () => true,
+      publik: async () => ({ mime: "image/webp", ukuran: 12 }),
       baca: async (p, m, r) => {
         panggilan.push([p, m, r]);
         return new Response(m === "HEAD" ? null : "abc", {
@@ -299,7 +299,8 @@ test("HEAD tanpa body dan Range dingin diteruskan; multipart range ditolak", asy
     };
   const head = await gateway.layaniMedia(new Request(url, { method: "HEAD" }), {}, opsi);
   assert.equal(await head.text(), "");
-  assert.equal(panggilan[0][1], "HEAD");
+  assert.equal(head.headers.get("content-length"), "12");
+  assert.equal(panggilan.length, 0);
   const range = await gateway.layaniMedia(
     new Request(url, { headers: { Range: "bytes=0-2" } }),
     {},
@@ -307,14 +308,14 @@ test("HEAD tanpa body dan Range dingin diteruskan; multipart range ditolak", asy
   );
   assert.equal(range.status, 206);
   assert.equal(await range.text(), "abc");
-  assert.equal(panggilan[1][2], "bytes=0-2");
+  assert.equal(panggilan[0][2], "bytes=0-2");
   const salah = await gateway.layaniMedia(
     new Request(url, { headers: { Range: "bytes=0-1,3-4" } }),
     {},
     opsi,
   );
   assert.equal(salah.status, 416);
-  assert.equal(panggilan.length, 2);
+  assert.equal(panggilan.length, 1);
 });
 test("Error pemeriksaan izin gagal tertutup dan MIME asal liar tidak dilayani", async () => {
   const gagal = await gateway.layaniMedia(
@@ -331,7 +332,7 @@ test("Error pemeriksaan izin gagal tertutup dan MIME asal liar tidak dilayani", 
     new Request(url),
     {},
     {
-      publik: async () => true,
+      publik: async () => ({ mime: "image/webp", ukuran: 12 }),
       baca: async () => new Response("<script>", { headers: { "content-type": "text/html" } }),
     },
   );

@@ -5,6 +5,16 @@ import { bacaB2 } from "./b2.server";
 const pola =
   /^galeri\/(?!staging\/)[a-z0-9-]+\/[0-9a-f-]{36}\/[0-9a-f-]{36}(?:_thumb)?\.(webp|mp4|webm|mov)$/;
 type Tugas = { waitUntil?: (p: Promise<unknown>) => void };
+type InfoMedia = { mime: string | null; ukuran: number | null };
+type ObjekKecil = { isi: Uint8Array<ArrayBuffer>; status: number; headers: Headers };
+const batasGabung = 5 * 1024 * 1024;
+const unduhanKecil = new Map<string, Promise<ObjekKecil>>();
+const mimeMedia = {
+  webp: "image/webp",
+  mp4: "video/mp4",
+  webm: "video/webm",
+  mov: "video/quicktime",
+} as const;
 const noStore = {
   "Cache-Control": "no-store",
   "CDN-Cache-Control": "no-store",
@@ -15,7 +25,7 @@ export async function layaniMedia(
   request: Request,
   ctx: Tugas = {},
   opsi?: {
-    publik?: (path: string) => Promise<boolean>;
+    publik?: (path: string) => Promise<InfoMedia | null>;
     baca?: typeof bacaB2;
     cache?: Cache;
   },
@@ -43,73 +53,91 @@ export async function layaniMedia(
         );
         const r = await db
           .from("media")
-          .select("id,album:album!media_album_id_fkey!inner(status)")
+          .select("mime,ukuran_bytes,album:album!media_album_id_fkey!inner(status)")
           .eq("storage_path", `b2:${p}`)
           .eq("album.status", "terbit")
           .limit(1);
         if (r.error) throw new Error("Pemeriksaan media belum tersedia");
-        return r.data.length === 1;
+        const media = r.data[0];
+        return media ? { mime: media.mime, ukuran: media.ukuran_bytes } : null;
       });
-    if (!(await publik(utama))) return tolak();
+    const info = await publik(utama);
+    if (!info) return tolak();
     const range = request.headers.get("range");
     if (range && !/^bytes=\d*-\d*$/.test(range))
       return new Response(null, { status: 416, headers: noStore });
+    const thumb = path !== utama;
+    if (request.method === "HEAD") {
+      const ekstensi = path.split(".").pop() as keyof typeof mimeMedia;
+      const headers = new Headers({
+        ...noStore,
+        "Content-Type": thumb ? mimeMedia.webp : (info.mime ?? mimeMedia[ekstensi]),
+        "Accept-Ranges": "bytes",
+      });
+      if (!thumb && info.ukuran != null) headers.set("Content-Length", String(info.ukuran));
+      return new Response(null, { headers });
+    }
     const cache =
       opsi?.cache ??
       (globalThis.caches as (CacheStorage & { default?: Cache }) | undefined)?.default;
     const key = new Request(`https://katar-rw03.ukktrw03cipedak.workers.dev/media/${path}`, {
       headers: range ? { Range: range } : {},
     });
-    const hit = await cache?.match(key);
+    const hit = range ? undefined : await cache?.match(key);
     const kirim = (r: Response, status: string) => {
       const headers = new Headers(r.headers);
       Object.entries(noStore).forEach(([k, v]) => headers.set(k, v));
       headers.set("X-Katar-Media-Cache", status);
       headers.set("Accept-Ranges", "bytes");
       headers.delete("set-cookie");
-      return new Response(request.method === "HEAD" ? null : r.body, { status: r.status, headers });
+      return new Response(r.body, { status: r.status, headers });
     };
     if (hit) return kirim(hit, "HIT");
     const baca = opsi?.baca ?? bacaB2;
-    const asal = await baca(path, request.method, range ?? undefined);
-    if (!asal.ok) {
-      await asal.body?.cancel();
-      return tolak(asal.status === 416 ? 416 : 404);
+    const ambil = async () => {
+      const asal = await baca(path, "GET", range ?? undefined);
+      if (!asal.ok) {
+        await asal.body?.cancel();
+        return tolak(asal.status === 416 ? 416 : 404);
+      }
+      const mime = asal.headers.get("content-type")?.split(";")[0];
+      if (!mime || !Object.values<string>(mimeMedia).includes(mime)) {
+        await asal.body?.cancel();
+        return tolak();
+      }
+      const headers = new Headers({
+        "Content-Type": mime,
+        "Cache-Control": "public, max-age=31536000, immutable",
+        "Accept-Ranges": "bytes",
+        "X-Content-Type-Options": "nosniff",
+      });
+      for (const k of ["content-length", "content-range", "etag", "last-modified"]) {
+        const v = asal.headers.get(k);
+        if (v) headers.set(k, v);
+      }
+      return new Response(asal.body, { status: asal.status, headers });
+    };
+    const simpan = (objek: Response) => {
+      if (cache && ctx.waitUntil && !range && objek.status === 200)
+        ctx.waitUntil(cache.put(new Request(key.url), objek.clone()));
+    };
+    if (!range && !thumb && info.ukuran && info.ukuran <= batasGabung) {
+      let unduhan = unduhanKecil.get(path);
+      if (!unduhan) {
+        unduhan = (async () => {
+          const objek = await ambil();
+          const isi = await bacaIsiKecil(objek);
+          const hasil = { isi, status: objek.status, headers: objek.headers };
+          simpan(new Response(isi, hasil));
+          return hasil;
+        })().finally(() => unduhanKecil.delete(path));
+        unduhanKecil.set(path, unduhan);
+      }
+      const hasil = await unduhan;
+      return kirim(new Response(hasil.isi, hasil), cache ? "MISS" : "BYPASS");
     }
-    const mime = asal.headers.get("content-type")?.split(";")[0];
-    if (!mime || !["image/webp", "video/mp4", "video/webm", "video/quicktime"].includes(mime)) {
-      await asal.body?.cancel();
-      return tolak();
-    }
-    const headers = new Headers({
-      "Content-Type": mime,
-      "Cache-Control": "public, max-age=31536000, immutable",
-      "Accept-Ranges": "bytes",
-      "X-Content-Type-Options": "nosniff",
-    });
-    for (const k of ["content-length", "content-range", "etag", "last-modified"]) {
-      const v = asal.headers.get(k);
-      if (v) headers.set(k, v);
-    }
-    const objek = new Response(asal.body, { status: asal.status, headers });
-    if (cache && ctx.waitUntil && request.method === "GET" && objek.status === 200)
-      ctx.waitUntil(cache.put(new Request(key.url), objek.clone()));
-    // Range dingin dilayani streaming; cache hanya menerima respons penuh (bukan 206).
-    if (cache && ctx.waitUntil && range && objek.status === 206)
-      ctx.waitUntil(
-        (async () => {
-          const penuh = await baca(path);
-          if (penuh.status !== 200) {
-            await penuh.body?.cancel();
-            return;
-          }
-          const h = new Headers(headers);
-          h.delete("content-range");
-          const n = penuh.headers.get("content-length");
-          if (n) h.set("Content-Length", n);
-          await cache.put(new Request(key.url), new Response(penuh.body, { headers: h }));
-        })(),
-      );
+    const objek = await ambil();
+    simpan(objek);
     return kirim(objek, cache ? "MISS" : "BYPASS");
   } catch {
     return new Response("Media belum dapat dihubungi. Coba lagi.", {
@@ -117,4 +145,34 @@ export async function layaniMedia(
       headers: noStore,
     });
   }
+}
+
+/** Hanya byte yang dibagikan antarpemanggil dalam satu isolate, bukan stream milik request. */
+async function bacaIsiKecil(objek: Response): Promise<Uint8Array<ArrayBuffer>> {
+  const reader = objek.body?.getReader();
+  const potongan: Uint8Array[] = [];
+  let ukuran = 0;
+  if (reader) {
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        ukuran += value.byteLength;
+        if (ukuran > batasGabung) {
+          await reader.cancel();
+          throw new Error("Ukuran media melebihi batas penggabungan");
+        }
+        potongan.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  }
+  const isi = new Uint8Array(ukuran);
+  let posisi = 0;
+  for (const blok of potongan) {
+    isi.set(blok, posisi);
+    posisi += blok.byteLength;
+  }
+  return isi;
 }

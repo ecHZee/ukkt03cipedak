@@ -398,6 +398,7 @@ test("header noindex mengikuti awalan fungsi server dalam build", async () => {
     "./lib/error-page": { renderErrorPage: () => "<p>Galat</p>" },
     "./lib/respons-dinamis": respons,
     "./lib/prioritas-beranda": { aturPrioritasBeranda: (_req, response) => response },
+    "./lib/pembatas.server": await muatTypescript("src/lib/pembatas.server.ts"),
     "@tanstack/react-start/server-entry": {
       default: {
         fetch: () => Response.json({ result: "uji" }),

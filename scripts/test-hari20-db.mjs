@@ -97,15 +97,17 @@ try {
     ).dokumen;
     assert.equal(d.disetujui_oleh, f.akun.kabidA.id);
   });
-  await uji("gateway GET/HEAD publik menyajikan PDF no-store; POST ditolak", async () => {
+  await uji("gateway GET mengalirkan PDF privat dan HEAD menyajikan metadata", async () => {
     const url = `https://qa.invalid/berkas/dokumen/${d.id}`;
     const r = await gateway.layaniDokumen(new Request(url));
     assert.equal(r.status, 200);
     assert.equal(r.headers.get("cache-control"), "no-store");
     assert.equal(r.headers.get("content-type"), "application/pdf");
+    assert.equal(r.headers.get("cross-origin-resource-policy"), "same-origin");
     assert.equal(await r.text(), pdf.toString());
     const head = await gateway.layaniDokumen(new Request(url, { method: "HEAD" }));
     assert.equal(head.status, 200);
+    assert.equal(head.headers.get("content-length"), String(pdf.length));
     assert.equal(await head.text(), "");
     assert.equal((await gateway.layaniDokumen(new Request(url, { method: "POST" }))).status, 405);
   });

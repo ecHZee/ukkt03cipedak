@@ -24,6 +24,12 @@ async function service(baris, gagal = false, alamatSampul) {
           filter[k] = v;
           return chain;
         },
+        range() {
+          return chain;
+        },
+        limit() {
+          return chain;
+        },
         order() {
           return chain;
         },
@@ -107,11 +113,11 @@ test("sampul B2 memakai gateway publik; staging dan path luar ditolak", async ()
 
 test("daftar berita mengirim sampul asli dan tetap membatasi status terbit", async () => {
   const { api, calls } = await service(contoh);
-  const rows = await api.ambilBerita();
+  const { items: rows } = await api.ambilBerita();
   assert.equal(rows[0].sampul.url, "https://media.invalid/media/uji.webp");
   assert.equal(calls[0].filter.status, "terbit");
   const draf = await service({ ...contoh, status: "draft" });
-  assert.equal((await draf.api.ambilBerita()).length, 0);
+  assert.equal((await draf.api.ambilBerita()).items.length, 0);
 });
 
 for (const [nama, tabel] of [
@@ -142,6 +148,7 @@ for (const [nama, tabel] of [
     const { api, calls } = await service(null);
     assert.equal(await api[nama]("tidak-ada"), null);
     assert.equal(await api[nama]("../admin"), null);
+    assert.equal(await api[nama]("a".repeat(121)), null);
     assert.equal(calls.length, 1);
     const failed = await service(null, true);
     await assert.rejects(() => failed.api[nama](contoh.slug), /Gagal memuat/);

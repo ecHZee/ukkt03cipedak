@@ -19,7 +19,9 @@ import type { Dokumen, DokumenKategori } from "@/domains/dokumen/types";
 import { urlPublik } from "@/services/media-publik";
 import { tampilanForm, urlAman } from "@/lib/pengaturan-admin";
 
-import { formatTanggal } from "@/lib/konten-publik";
+import type { FilterArsip, FilterBerita, FilterGaleri, FilterKegiatan } from "@/lib/filter-publik";
+import type { Database } from "@/integrations/supabase/types";
+import { formatTanggal, pilihKegiatanTerdekat } from "@/lib/konten-publik";
 export { formatTanggal, pilihKegiatanTerdekat, linkWhatsApp } from "@/lib/konten-publik";
 
 const TZ = "Asia/Jakarta";
@@ -50,14 +52,34 @@ function formatUkuran(bytes: number | null) {
 
 // ------------------------------------------------------------------ kegiatan
 
-export async function ambilKegiatan(): Promise<Kegiatan[]> {
-  const { data, error } = await supabase
-    .from("kegiatan")
-    .select("id, slug, judul, ringkasan, mulai, rutin, lokasi, tahap, bidang(slug)")
-    .eq("status", "terbit")
-    .order("mulai", { ascending: false, nullsFirst: false });
-  if (error || !data) gagal("kegiatan", error);
-  return data.map((k) => ({
+const UKURAN_HALAMAN = 24;
+const UKURAN_BACA_BANYAK = 500;
+const OFFSET_MAKSIMUM = 2_147_483_647 - UKURAN_HALAMAN;
+
+function rentangHalaman(halaman = 1) {
+  const awal = (halaman - 1) * UKURAN_HALAMAN;
+  return awal > OFFSET_MAKSIMUM ? null : ([awal, awal + UKURAN_HALAMAN] as const);
+}
+
+function hasilHalaman<T>(data: T[]) {
+  return { items: data.slice(0, UKURAN_HALAMAN), adaBerikut: data.length > UKURAN_HALAMAN };
+}
+
+function relasiBidang(bidang?: string) {
+  return bidang && bidang !== "umum" ? "bidang!inner(slug)" : "bidang(slug)";
+}
+
+function polaIlike(teks: string) {
+  return "%" + teks.replace(/[\\%_]/g, "\\$&") + "%";
+}
+
+type BarisKegiatan = Pick<
+  Database["public"]["Tables"]["kegiatan"]["Row"],
+  "id" | "slug" | "judul" | "ringkasan" | "mulai" | "rutin" | "lokasi" | "tahap"
+> & { bidang: { slug: string } | null };
+
+function dariKegiatan(k: BarisKegiatan): Kegiatan {
+  return {
     id: k.id,
     slug: k.slug,
     judul: k.judul,
@@ -68,7 +90,89 @@ export async function ambilKegiatan(): Promise<Kegiatan[]> {
     lokasi: k.lokasi,
     bidang: k.bidang?.slug ?? null,
     tahap: k.tahap,
-  }));
+  };
+}
+
+function kueriKegiatan(bidang?: string) {
+  return supabase
+    .from("kegiatan")
+    .select(`id, slug, judul, ringkasan, mulai, rutin, lokasi, tahap, ${relasiBidang(bidang)}`)
+    .eq("status", "terbit");
+}
+
+export async function ambilKegiatan(filter: FilterKegiatan = {}) {
+  const rentang = rentangHalaman(filter.halaman);
+  if (!rentang) return hasilHalaman<Kegiatan>([]);
+  const q = kueriKegiatan(filter.bidang);
+  if (filter.bidang === "umum") q.is("bidang_id", null);
+  else if (filter.bidang) q.eq("bidang.slug", filter.bidang);
+  if (filter.status) q.eq("tahap", filter.status);
+  if (filter.q) q.ilike("judul", polaIlike(filter.q));
+  const { data, error } = await q
+    .order("mulai", { ascending: false, nullsFirst: false })
+    .order("id")
+    .range(...rentang);
+  if (error || !data) gagal("kegiatan", error);
+  return hasilHalaman(data.map(dariKegiatan));
+}
+
+export async function ambilKegiatanBidang(slug: string) {
+  const kegiatan: Kegiatan[] = [];
+  for (let awal = 0; ; awal += UKURAN_BACA_BANYAK) {
+    const { data, error } = await kueriKegiatan(slug)
+      .eq("bidang.slug", slug)
+      .order("mulai", { ascending: false, nullsFirst: false })
+      .order("id")
+      .range(awal, awal + UKURAN_BACA_BANYAK - 1);
+    if (error || !data) gagal("kegiatan bidang", error);
+    kegiatan.push(...data.map(dariKegiatan));
+    if (data.length < UKURAN_BACA_BANYAK) return kegiatan;
+  }
+}
+
+async function ambilKegiatanRutin(jumlah: number, aktifSaja: boolean) {
+  const rutin: Kegiatan[] = [];
+  const ukuran = Math.min(jumlah, UKURAN_BACA_BANYAK);
+  for (let awal = 0; ; awal += ukuran) {
+    const q = kueriKegiatan().neq("rutin", "");
+    if (aktifSaja) q.not("tahap", "in", "(selesai,batal)");
+    const { data, error } = await q
+      .order("mulai", { ascending: false, nullsFirst: false })
+      .order("id")
+      .range(awal, awal + ukuran - 1);
+    if (error || !data) gagal("kegiatan rutin", error);
+    rutin.push(...data.map(dariKegiatan));
+    if (data.length < ukuran || rutin.length >= jumlah) return rutin;
+  }
+}
+
+export async function ambilAgendaRingkas(untukAdmin = false) {
+  const jumlah = untukAdmin ? 4 : 3;
+  const sekarang = new Date();
+  const qMendatang = kueriKegiatan().gte("mulai", sekarang.toISOString()).neq("tahap", "batal");
+  if (untukAdmin) qMendatang.neq("tahap", "selesai");
+  const [{ data, error }, rutin] = await Promise.all([
+    qMendatang.order("mulai").order("id").limit(jumlah),
+    ambilKegiatanRutin(untukAdmin ? jumlah : Infinity, untukAdmin),
+  ]);
+  if (error || !data) gagal("agenda mendatang", error);
+  const pilihan = pilihKegiatanTerdekat([...data.map(dariKegiatan), ...rutin], jumlah, sekarang);
+  if (pilihan.items.length > 0 && pilihan.judul === "akan-datang") return { pilihan, rutin };
+
+  const qTerakhir = kueriKegiatan().not("mulai", "is", null);
+  if (untukAdmin) qTerakhir.not("tahap", "in", "(selesai,batal)");
+  const cadangan = await qTerakhir.order("mulai", { ascending: false }).order("id").limit(jumlah);
+  if (cadangan.error || !cadangan.data) gagal("agenda terakhir", cadangan.error);
+  return { pilihan: { judul: "terakhir" as const, items: cadangan.data.map(dariKegiatan) }, rutin };
+}
+
+export async function hitungKegiatanPublik() {
+  const { count, error } = await supabase
+    .from("kegiatan")
+    .select("id", { count: "exact", head: true })
+    .eq("status", "terbit");
+  if (error || count === null) gagal("jumlah kegiatan", error);
+  return count;
 }
 
 // ------------------------------------------------------------------ berita
@@ -87,7 +191,7 @@ function sampulFoto(
 
 /** Filter terbit tetap eksplisit walaupun yang membuka sedang login sebagai admin. */
 export async function ambilKegiatanSlug(slug: string): Promise<KegiatanDetail | null> {
-  if (!/^[a-z0-9-]+$/.test(slug)) return null;
+  if (slug.length > 120 || !/^[a-z0-9-]+$/.test(slug)) return null;
   const { data: k, error } = await supabase
     .from("kegiatan")
     .select(
@@ -118,7 +222,7 @@ export async function ambilKegiatanSlug(slug: string): Promise<KegiatanDetail | 
 }
 
 export async function ambilBeritaSlug(slug: string): Promise<BeritaDetail | null> {
-  if (!/^[a-z0-9-]+$/.test(slug)) return null;
+  if (slug.length > 120 || !/^[a-z0-9-]+$/.test(slug)) return null;
   const { data: b, error } = await supabase
     .from("berita")
     .select(
@@ -149,17 +253,24 @@ export async function ambilBeritaSlug(slug: string): Promise<BeritaDetail | null
  * Berita terbit untuk publik. `semuaStatus` dipakai halaman admin: draft & review ikut,
  * sebatas yang diizinkan RLS untuk akun yang login (bidangnya sendiri / semua untuk BPH).
  */
-export async function ambilBerita(opsi: { semuaStatus?: boolean } = {}): Promise<Berita[]> {
-  let q = supabase
+function kueriBerita(bidang?: string, semuaStatus = false) {
+  const q = supabase
     .from("berita")
     .select(
-      "id, slug, judul, ringkasan, pinned, status, terbit_at, created_at, bidang(slug), cover:media!berita_cover_id_fkey(jenis, storage_path, caption)",
+      `id, slug, judul, ringkasan, pinned, status, terbit_at, created_at, ${relasiBidang(bidang)}, cover:media!berita_cover_id_fkey(jenis, storage_path, caption)`,
     );
-  if (!opsi.semuaStatus) q = q.eq("status", "terbit");
-  const { data, error } = await q
+  if (!semuaStatus) q.eq("status", "terbit");
+  if (bidang === "umum") q.is("bidang_id", null);
+  else if (bidang) q.eq("bidang.slug", bidang);
+  return q
     .order("pinned", { ascending: false })
     .order("terbit_at", { ascending: false, nullsFirst: true })
-    .order("created_at", { ascending: false });
+    .order("created_at", { ascending: false })
+    .order("id");
+}
+
+async function bacaBerita(kueri: ReturnType<typeof kueriBerita>): Promise<Berita[]> {
+  const { data, error } = await kueri;
   if (error || !data) gagal("berita", error);
   return data.map((b) => ({
     id: b.id,
@@ -175,16 +286,37 @@ export async function ambilBerita(opsi: { semuaStatus?: boolean } = {}): Promise
   }));
 }
 
+export async function ambilBerita(filter: FilterBerita & { semuaStatus?: boolean } = {}) {
+  const rentang = rentangHalaman(filter.halaman);
+  if (!rentang) return hasilHalaman<Berita>([]);
+  return hasilHalaman(
+    await bacaBerita(kueriBerita(filter.bidang, filter.semuaStatus).range(...rentang)),
+  );
+}
+
+export function ambilBeritaBeranda() {
+  return bacaBerita(kueriBerita().limit(5));
+}
+
 // ------------------------------------------------------------------ album
 
-export async function ambilAlbum(): Promise<Album[]> {
-  const { data, error } = await supabase
+function kueriAlbum(bidang?: string, khususBeranda = false) {
+  const cover = khususBeranda ? "media!album_cover_id_fkey!inner" : "media!album_cover_id_fkey";
+  const q = supabase
     .from("album")
     .select(
-      "id, slug, judul, tanggal, bidang(slug), media!media_album_id_fkey(count), cover:media!album_cover_id_fkey(jenis, storage_path, caption)",
+      `id, slug, judul, tanggal, ${relasiBidang(bidang)}, media!media_album_id_fkey(count), cover:${cover}(jenis, storage_path, caption)`,
     )
     .eq("status", "terbit")
-    .order("tanggal", { ascending: false, nullsFirst: false });
+    .order("tanggal", { ascending: false, nullsFirst: false })
+    .order("id");
+  if (bidang === "umum") q.is("bidang_id", null);
+  else if (bidang) q.eq("bidang.slug", bidang);
+  return q;
+}
+
+async function bacaAlbum(kueri: ReturnType<typeof kueriAlbum>): Promise<Album[]> {
+  const { data, error } = await kueri;
   if (error || !data) gagal("album", error);
   return data.map((a) => ({
     id: a.id,
@@ -198,9 +330,34 @@ export async function ambilAlbum(): Promise<Album[]> {
   }));
 }
 
+export async function ambilAlbum(filter: FilterGaleri = {}) {
+  const rentang = rentangHalaman(filter.halaman);
+  if (!rentang) return hasilHalaman<Album>([]);
+  const q = kueriAlbum(filter.bidang);
+  if (filter.tahun) {
+    q.gte("tanggal", filter.tahun + "-01-01").lt("tanggal", filter.tahun + 1 + "-01-01");
+  }
+  return hasilHalaman(await bacaAlbum(q.range(...rentang)));
+}
+
+export async function ambilAlbumBeranda() {
+  const tersedia: Album[] = [];
+  const jumlah = 6;
+  for (let awal = 0; ; awal += jumlah) {
+    const album = await bacaAlbum(
+      kueriAlbum(undefined, true)
+        .eq("cover.jenis", "foto")
+        .not("cover.storage_path", "is", null)
+        .range(awal, awal + jumlah - 1),
+    );
+    tersedia.push(...album.filter((a) => a.sampul && a.jumlahMedia > 0));
+    if (tersedia.length >= jumlah || album.length < jumlah) return tersedia.slice(0, jumlah);
+  }
+}
+
 /** Tetap hanya terbit walaupun pengunjung sedang login sebagai admin. */
 export async function ambilAlbumSlug(slug: string): Promise<AlbumDetail | null> {
-  if (!/^[a-z0-9-]+$/.test(slug)) return null;
+  if (slug.length > 120 || !/^[a-z0-9-]+$/.test(slug)) return null;
   const { data: a, error } = await supabase
     .from("album")
     .select(
@@ -240,58 +397,58 @@ export async function ambilAlbumSlug(slug: string): Promise<AlbumDetail | null> 
 
 // ------------------------------------------------------------------ dokumen
 
-export async function ambilDokumenPublik(): Promise<Dokumen[]> {
-  const { data, error } = await supabase
+async function bacaHalamanDokumen(filter: FilterArsip, hanyaPublik: boolean) {
+  const rentang = rentangHalaman(filter.halaman);
+  if (!rentang) return hasilHalaman<Dokumen>([]);
+  const q = supabase
     .from("dokumen")
-    .select("id, judul, kategori, tahun, tanggal, akses, storage_path, ukuran_bytes, bidang(slug)")
-    .eq("status", "terbit")
-    .eq("akses", "publik")
+    .select(
+      `id, judul, kategori, tahun, tanggal, akses, storage_path, ukuran_bytes, ${relasiBidang(filter.bidang)}`,
+    )
+    .eq("status", "terbit");
+  if (hanyaPublik) q.eq("akses", "publik");
+  if (filter.bidang === "umum") q.is("bidang_id", null);
+  else if (filter.bidang) q.eq("bidang.slug", filter.bidang);
+  if (filter.tahun) q.eq("tahun", filter.tahun);
+  if (filter.kategori) q.eq("kategori", filter.kategori);
+  if (filter.q) q.ilike("judul", polaIlike(filter.q));
+  const { data, error } = await q
     .order("tahun", { ascending: false })
-    .order("tanggal", { ascending: false, nullsFirst: false });
-  if (error || !data) gagal("dokumen", error);
-  return data.map((d) => ({
-    id: d.id,
-    judul: d.judul,
-    kategori: d.kategori as DokumenKategori,
-    tahun: d.tahun,
-    tanggal: formatTanggal(d.tanggal),
-    akses: d.akses,
-    ukuran: formatUkuran(d.ukuran_bytes),
-    bidang: d.bidang?.slug ?? null,
-    storagePath: d.storage_path,
-    url: d.storage_path?.startsWith("privat:")
-      ? `/berkas/dokumen/${d.id}`
-      : urlPublik("dokumen-publik", d.storage_path),
-  }));
+    .order("tanggal", { ascending: false, nullsFirst: false })
+    .order("id")
+    .range(...rentang);
+  if (error || !data) gagal("arsip", error);
+  return hasilHalaman(
+    data.map(
+      (d): Dokumen => ({
+        id: d.id,
+        judul: d.judul,
+        kategori: d.kategori as DokumenKategori,
+        tahun: d.tahun,
+        tanggal: formatTanggal(d.tanggal),
+        akses: d.akses,
+        ukuran: formatUkuran(d.ukuran_bytes),
+        bidang: d.bidang?.slug ?? null,
+        storagePath: d.storage_path,
+        // Dokumen internal harus menggunakan aksi unduh bersesi.
+        url:
+          d.akses === "publik"
+            ? d.storage_path?.startsWith("privat:")
+              ? `/berkas/dokumen/${d.id}`
+              : urlPublik("dokumen-publik", d.storage_path)
+            : null,
+      }),
+    ),
+  );
+}
+
+export function ambilDokumenPublik(filter: FilterArsip = {}) {
+  return bacaHalamanDokumen(filter, true);
 }
 
 /** Hanya dipanggil di browser bersesi; JWT pemanggil dan RLS membatasi baris sebelum diterima UI. */
-export async function ambilDokumenArsip(): Promise<Dokumen[]> {
-  const { data, error } = await supabase
-    .from("dokumen")
-    .select("id, judul, kategori, tahun, tanggal, akses, storage_path, ukuran_bytes, bidang(slug)")
-    .eq("status", "terbit")
-    .order("tahun", { ascending: false })
-    .order("tanggal", { ascending: false, nullsFirst: false });
-  if (error || !data) gagal("arsip", error);
-  return data.map((d) => ({
-    id: d.id,
-    judul: d.judul,
-    kategori: d.kategori as DokumenKategori,
-    tahun: d.tahun,
-    tanggal: formatTanggal(d.tanggal),
-    akses: d.akses,
-    ukuran: formatUkuran(d.ukuran_bytes),
-    bidang: d.bidang?.slug ?? null,
-    storagePath: d.storage_path,
-    // Jangan pernah membentuk URL publik dari path bucket internal.
-    url:
-      d.akses === "publik"
-        ? d.storage_path?.startsWith("privat:")
-          ? `/berkas/dokumen/${d.id}`
-          : urlPublik("dokumen-publik", d.storage_path)
-        : null,
-  }));
+export function ambilDokumenArsip(filter: FilterArsip = {}) {
+  return bacaHalamanDokumen(filter, false);
 }
 
 // ------------------------------------------------------------------ pengaturan

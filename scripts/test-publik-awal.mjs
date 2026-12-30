@@ -192,9 +192,10 @@ test("beranda meminta kueri publik default tanpa opsi semuaStatus atau data pema
     },
     "./foto-html.server": { fotoUntukHtml: async () => null },
     "./konten": {
-      ambilKegiatan: ambil("kegiatan", []),
-      ambilBerita: ambil("berita", []),
-      ambilAlbum: ambil("album", []),
+      ambilAgendaRingkas: ambil("agenda", { pilihan: { judul: "terakhir", items: [] }, rutin: [] }),
+      ambilBeritaBeranda: ambil("berita", []),
+      ambilAlbumBeranda: ambil("album", []),
+      hitungKegiatanPublik: ambil("jumlah kegiatan", 0),
     },
     "./organisasi": {
       ambilBidang: ambil("bidang", []),
@@ -202,13 +203,14 @@ test("beranda meminta kueri publik default tanpa opsi semuaStatus atau data pema
     },
   });
   assert.deepEqual(await api.ambilBerandaPublikFn({ data: { semuaStatus: true } }), {
-    kegiatan: [],
+    agenda: { pilihan: { judul: "terakhir", items: [] }, rutin: [] },
+    kegiatanTercatat: 0,
     berita: [],
     album: [],
     bidang: [],
     pengurusAktif: 59,
   });
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 6);
   assert.ok(calls.every((c) => c.args.length === 0));
 });
 

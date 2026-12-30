@@ -34,6 +34,12 @@ async function service(baris, error = null, path = "../src/services/konten.ts") 
             call.filter[k] = v;
             return chain;
           },
+          range() {
+            return chain;
+          },
+          limit() {
+            return chain;
+          },
           order(k, opsi) {
             call.urutan.push([k, opsi]);
             return chain;
@@ -146,6 +152,7 @@ test("album: slug hilang/invalid berbeda dari gangguan query", async () => {
   const { api, calls } = await service(null);
   assert.equal(await api.ambilAlbumSlug("hilang"), null);
   assert.equal(await api.ambilAlbumSlug("../admin"), null);
+  assert.equal(await api.ambilAlbumSlug("a".repeat(121)), null);
   assert.equal(calls.length, 1);
   const gagal = await service(null, { message: "koneksi terputus" });
   await assert.rejects(() => gagal.api.ambilAlbumSlug(album.slug), /Gagal memuat isi album/);
@@ -180,7 +187,7 @@ test("daftar album: jumlah, cover dan filter terbit tetap eksplisit", async () =
     { ...album, media: [{ count: 50 }] },
     { ...album, status: "draft" },
   ]);
-  const a = await api.ambilAlbum();
+  const { items: a } = await api.ambilAlbum();
   assert.equal(a.length, 1);
   assert.equal(a[0].jumlahMedia, 50);
   assert.equal(a[0].tahun, 2026);

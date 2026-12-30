@@ -1,5 +1,4 @@
 import { generateMetadata } from "@/seo/generateMetadata";
-import { useMemo } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { KartuAgenda } from "@/components/public/KartuAgenda";
 import { PageShell } from "@/components/public/PageShell";
@@ -9,7 +8,8 @@ import type { KegiatanTahap } from "@/domains/konten/types";
 import { ambilKegiatan } from "@/services/konten";
 import { ambilBidang } from "@/services/organisasi";
 import { FilterBidang } from "@/components/public/FilterBidang";
-import { bacaFilterKegiatan, cocokBidang } from "@/lib/filter-publik";
+import { PaginasiPublik } from "@/components/public/PaginasiPublik";
+import { bacaFilterKegiatan } from "@/lib/filter-publik";
 
 export const Route = createFileRoute("/kegiatan/")({
   validateSearch: bacaFilterKegiatan,
@@ -20,8 +20,9 @@ export const Route = createFileRoute("/kegiatan/")({
         "Garis waktu kegiatan Karang Taruna RW 03 Cipedak — rencana, sedang berjalan, dan yang sudah selesai.",
       path: "/kegiatan",
     }),
-  loader: async () => {
-    const [kegiatan, bidang] = await Promise.all([ambilKegiatan(), ambilBidang()]);
+  loaderDeps: ({ search }) => search,
+  loader: async ({ deps }) => {
+    const [kegiatan, bidang] = await Promise.all([ambilKegiatan(deps), ambilBidang()]);
     return { kegiatan, bidang };
   },
   component: KegiatanPage,
@@ -43,13 +44,9 @@ function KegiatanPage() {
   const status = search.status ?? "semua";
   const bidang = search.bidang;
 
-  const filtered = useMemo(
-    () =>
-      kegiatan.filter(
-        (k) => (status === "semua" || k.tahap === status) && cocokBidang(k.bidang, bidang),
-      ),
-    [kegiatan, status, bidang],
-  );
+  const filtered = kegiatan.items;
+  const ubah = (nilai: Partial<typeof search>) =>
+    navigate({ search: (lama) => ({ ...lama, halaman: undefined, ...nilai }), resetScroll: false });
 
   return (
     <PageShell>
@@ -73,12 +70,7 @@ function KegiatanPage() {
                     key={s}
                     type="button"
                     aria-pressed={status === s}
-                    onClick={() =>
-                      void navigate({
-                        search: (lama) => ({ ...lama, status: s === "semua" ? undefined : s }),
-                        resetScroll: false,
-                      })
-                    }
+                    onClick={() => void ubah({ status: s === "semua" ? undefined : s })}
                     className={`min-h-11 rounded-full border px-3 text-xs font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
                       status === s
                         ? "border-primary bg-primary text-primary-foreground"
@@ -94,14 +86,32 @@ function KegiatanPage() {
               <FilterBidang
                 bidang={daftarBidang}
                 nilai={bidang}
-                onChange={(nilai) =>
-                  void navigate({
-                    search: (lama) => ({ ...lama, bidang: nilai }),
-                    resetScroll: false,
-                  })
-                }
+                onChange={(nilai) => void ubah({ bidang: nilai })}
               />
             </div>
+            <form
+              className="flex flex-wrap items-end gap-2"
+              key={search.q ?? ""}
+              onSubmit={(e) => {
+                e.preventDefault();
+                const q = String(new FormData(e.currentTarget).get("q") ?? "").trim();
+                void ubah({ q: q || undefined });
+              }}
+            >
+              <label className="flex flex-col gap-1 text-sm">
+                Cari kegiatan
+                <input
+                  type="search"
+                  name="q"
+                  maxLength={120}
+                  defaultValue={search.q}
+                  className="min-h-11 rounded-lg border border-border bg-background px-3"
+                />
+              </label>
+              <button className="min-h-11 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground">
+                Cari
+              </button>
+            </form>
             <p aria-live="polite" className="text-xs text-ink-muted tabular-nums">
               {filtered.length} kegiatan
             </p>
@@ -125,6 +135,11 @@ function KegiatanPage() {
               ))}
             </ol>
           )}
+          <PaginasiPublik
+            halaman={search.halaman}
+            adaBerikut={kegiatan.adaBerikut}
+            pindah={(halaman) => void navigate({ search: (lama) => ({ ...lama, halaman }) })}
+          />
         </div>
       </section>
     </PageShell>

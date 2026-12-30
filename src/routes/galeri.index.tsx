@@ -1,5 +1,7 @@
 import { urlPratinjauMedia } from "@/lib/pratinjau-media";
-import { useMemo, useState } from "react";
+import { FilterBidang } from "@/components/public/FilterBidang";
+import { PaginasiPublik } from "@/components/public/PaginasiPublik";
+import { bacaFilterGaleri } from "@/lib/filter-publik";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Image as ImageIcon } from "lucide-react";
 import { PageShell } from "@/components/public/PageShell";
@@ -13,14 +15,16 @@ import { ambilBidang } from "@/services/organisasi";
 import { generateMetadata } from "@/seo/generateMetadata";
 
 export const Route = createFileRoute("/galeri/")({
+  validateSearch: bacaFilterGaleri,
   head: () =>
     generateMetadata({
       title: "Galeri",
       description: "Pilih album untuk melihat foto dan video kegiatan Karang Taruna RW 03 Cipedak.",
       path: "/galeri",
     }),
-  loader: async () => {
-    const [album, bidang] = await Promise.all([ambilAlbum(), ambilBidang()]);
+  loaderDeps: ({ search }) => search,
+  loader: async ({ deps }) => {
+    const [album, bidang] = await Promise.all([ambilAlbum(deps), ambilBidang()]);
     return { album, bidang };
   },
   component: DaftarAlbum,
@@ -29,20 +33,12 @@ export const Route = createFileRoute("/galeri/")({
 function DaftarAlbum() {
   const { album, bidang } = Route.useLoaderData();
   const namaBidang = Object.fromEntries(bidang.map((b) => [b.slug, b.singkat]));
-  const [tahun, setTahun] = useState<"semua" | number>("semua");
-  const [kategori, setKategori] = useState("semua");
-  const tahunList = useMemo(
-    () =>
-      Array.from(new Set(album.map((a) => a.tahun).filter((t): t is number => t !== null))).sort(
-        (a, b) => b - a,
-      ),
-    [album],
-  );
-  const bidangDipakai = bidang.filter((b) => album.some((a) => a.bidang === b.slug));
-  const filtered = album.filter(
-    (a) =>
-      (tahun === "semua" || a.tahun === tahun) && (kategori === "semua" || a.bidang === kategori),
-  );
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const filtered = album.items;
+  const ubah = (nilai: Partial<typeof search>) =>
+    navigate({ search: (lama) => ({ ...lama, halaman: undefined, ...nilai }), resetScroll: false });
+
   return (
     <PageShell>
       <PageHero
@@ -50,66 +46,58 @@ function DaftarAlbum() {
         title="Setiap kegiatan kami dokumentasikan."
         description="Pilih album untuk melihat foto dan video kegiatan Karang Taruna RW 03 Cipedak."
       >
-        {album.length > 0 && (
+        {filtered.length > 0 && (
           <p className="text-sm text-white/85">
-            {album.length} album · {album.reduce((n, a) => n + a.jumlahMedia, 0)} dokumentasi
+            {filtered.length} album · {filtered.reduce((n, a) => n + a.jumlahMedia, 0)} dokumentasi
           </p>
         )}
       </PageHero>
       <section className="mx-auto w-full max-w-[1280px] px-6 py-10 md:px-10 lg:px-16">
-        {album.length > 0 && (
-          <div className="mb-8 flex flex-col gap-4">
-            <div
-              role="group"
-              aria-label="Filter tahun"
-              className="flex flex-wrap items-center gap-2"
-            >
-              <span className="mr-1 text-sm font-semibold text-ink-muted">Tahun</span>
-              <Pill active={tahun === "semua"} onClick={() => setTahun("semua")}>
-                Semua
-              </Pill>
-              {tahunList.map((t) => (
-                <Pill key={t} active={tahun === t} onClick={() => setTahun(t)}>
-                  {t}
-                </Pill>
-              ))}
-            </div>
-            {bidangDipakai.length > 0 && (
-              <div
-                role="group"
-                aria-label="Filter bidang"
-                className="flex flex-wrap items-center gap-2"
-              >
-                <span className="mr-1 text-sm font-semibold text-ink-muted">Bidang</span>
-                <Pill active={kategori === "semua"} onClick={() => setKategori("semua")}>
-                  Semua
-                </Pill>
-                {bidangDipakai.map((b) => (
-                  <Pill
-                    key={b.slug}
-                    active={kategori === b.slug}
-                    onClick={() => setKategori(b.slug)}
-                  >
-                    {b.singkat}
-                  </Pill>
-                ))}
-              </div>
-            )}
-            <p role="status" className="text-sm text-ink-muted">
-              {filtered.length} album ditampilkan
-            </p>
-          </div>
-        )}
+        <div className="mb-8 flex flex-col gap-4">
+          <form
+            className="flex flex-wrap items-end gap-2"
+            key={search.tahun ?? ""}
+            onSubmit={(e) => {
+              e.preventDefault();
+              const nilai = new FormData(e.currentTarget).get("tahun");
+              void ubah({ tahun: nilai ? Number(nilai) : undefined });
+            }}
+          >
+            <label className="flex flex-col gap-1 text-sm font-medium">
+              Tahun
+              <input
+                name="tahun"
+                type="number"
+                min={1900}
+                max={2100}
+                defaultValue={search.tahun}
+                placeholder="Semua tahun"
+                className="min-h-11 rounded-lg border border-border bg-background px-3"
+              />
+            </label>
+            <button className="min-h-11 rounded-lg border border-border px-3 text-sm font-semibold">
+              Terapkan
+            </button>
+          </form>
+          <FilterBidang
+            bidang={bidang}
+            nilai={search.bidang}
+            onChange={(bidang) => void ubah({ bidang })}
+          />
+          <p role="status" className="text-sm text-ink-muted">
+            {filtered.length} album ditampilkan
+          </p>
+        </div>
         {filtered.length === 0 ? (
           <EmptyState
             icon={ImageIcon}
             title={
-              album.length === 0
+              !search.bidang && !search.tahun && !search.halaman
                 ? "Album dokumentasi segera hadir"
                 : "Belum ada album pada filter ini"
             }
             description={
-              album.length === 0
+              !search.bidang && !search.tahun && !search.halaman
                 ? "Dokumentasi kegiatan akan dipublikasikan oleh Bidang Media."
                 : "Coba ganti filter tahun atau bidang."
             }
@@ -170,28 +158,12 @@ function DaftarAlbum() {
             })}
           </div>
         )}
+        <PaginasiPublik
+          halaman={search.halaman}
+          adaBerikut={album.adaBerikut}
+          pindah={(halaman) => void navigate({ search: (lama) => ({ ...lama, halaman }) })}
+        />
       </section>
     </PageShell>
-  );
-}
-
-function Pill({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={`min-h-11 rounded-full border px-4 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-surface text-ink hover:border-primary/40 hover:text-primary"}`}
-    >
-      {children}
-    </button>
   );
 }

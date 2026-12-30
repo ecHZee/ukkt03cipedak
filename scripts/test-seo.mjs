@@ -148,6 +148,14 @@ function dbUji(gagal = false) {
           q.eq.push([k, v]);
           return this;
         },
+        order(k) {
+          q.order = k;
+          return this;
+        },
+        range(awal, akhir) {
+          q.range = [awal, akhir];
+          return this;
+        },
         then(resolve) {
           resolve(
             gagal && table === "berita"
@@ -172,6 +180,8 @@ test("query sitemap memilih kolom minimum dan memfilter terbit/bukan dummy", asy
   const s = await muatTypescript("src/seo/sitemap.server.ts", mocks);
   const r = await s.ambilEntriSitemap(db);
   assert.equal(r.length, 4);
+  assert.ok(db.calls.every((c) => c.order === "id"));
+  assert.ok(db.calls.every((c) => c.range[0] === 0 && c.range[1] === 499));
   assert.deepEqual(db.calls.map((c) => c.table).sort(), ["album", "berita", "bidang", "kegiatan"]);
   for (const c of db.calls.filter((c) => c.table !== "bidang")) {
     assert.equal(c.select, "slug,updated_at");

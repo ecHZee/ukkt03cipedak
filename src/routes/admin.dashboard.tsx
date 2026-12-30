@@ -5,7 +5,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { Button } from "@/components/ui/button";
 import { ruangKegiatanFn, penyimpananAdminFn } from "@/services/kegiatan-admin.functions";
-import { ambilKegiatan, pilihKegiatanTerdekat } from "@/services/konten";
+import { ambilAgendaRingkas, hitungKegiatanPublik } from "@/services/konten";
 import { hitungPengurusAktif } from "@/services/organisasi";
 import { STATUS_KEGIATAN } from "@/lib/kegiatan-admin";
 import { useAkun } from "@/hooks/use-akun";
@@ -15,20 +15,23 @@ export const Route = createFileRoute("/admin/dashboard")({
   gcTime: 0,
   shouldReload: true,
   loader: async () => {
-    const [ruang, pengurusAktif, kegiatanPublik, berita, galeri] = await Promise.all([
-      ruangKegiatanFn(),
-      hitungPengurusAktif(),
-      ambilKegiatan(),
-      ruangBeritaFn(),
-      ruangGaleriFn({ data: {} }),
-    ]);
-    return { ruang, pengurusAktif, kegiatanPublik, berita, galeri };
+    const [ruang, pengurusAktif, kegiatanPublik, berita, galeri, kegiatanTercatat] =
+      await Promise.all([
+        ruangKegiatanFn(),
+        hitungPengurusAktif(),
+        ambilAgendaRingkas(true),
+        ruangBeritaFn(),
+        ruangGaleriFn({ data: {} }),
+        hitungKegiatanPublik(),
+      ]);
+    return { ruang, pengurusAktif, kegiatanPublik, berita, galeri, kegiatanTercatat };
   },
   component: Page,
 });
 
 function Page() {
-  const { ruang, pengurusAktif, kegiatanPublik, berita, galeri } = Route.useLoaderData();
+  const { ruang, pengurusAktif, kegiatanPublik, berita, galeri, kegiatanTercatat } =
+    Route.useLoaderData();
   const akun = useAkun();
   const tugas = [
     ...ruang.kegiatan.map((k) => ({ ...k, jenis: "kegiatan" as const })),
@@ -41,10 +44,7 @@ function Page() {
         Number(b.status === "review") - Number(a.status === "review") ||
         b.updated_at.localeCompare(a.updated_at),
     );
-  const terdekat = pilihKegiatanTerdekat(
-    kegiatanPublik.filter((k) => k.tahap !== "batal" && k.tahap !== "selesai"),
-    4,
-  ).items;
+  const terdekat = kegiatanPublik.pilihan.items;
   return (
     <AdminShell
       title="Ringkasan"
@@ -152,7 +152,7 @@ function Page() {
             Agenda organisasi
           </h2>
           <p className="mt-1 text-sm text-ink-muted">
-            {pengurusAktif} pengurus aktif · {kegiatanPublik.length} kegiatan terbit
+            {pengurusAktif} pengurus aktif · {kegiatanTercatat} kegiatan terbit
           </p>
           {terdekat.length ? (
             <ul className="mt-4 divide-y divide-border">

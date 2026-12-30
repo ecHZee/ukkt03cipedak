@@ -20,14 +20,17 @@ export const ambilSitusPublikFn = createServerFn({ method: "GET" }).handler(asyn
 });
 
 export const ambilBerandaPublikFn = createServerFn({ method: "GET" }).handler(async () => {
-  const [{ ambilKegiatan, ambilBerita, ambilAlbum }, { ambilBidang, hitungPengurusAktif }] =
-    await Promise.all([import("./konten"), import("./organisasi")]);
-  const [kegiatan, berita, album, bidang, pengurusAktif] = await Promise.all([
-    ambilKegiatan(),
-    ambilBerita(),
-    ambilAlbum(),
+  const [
+    { ambilAgendaRingkas, ambilBeritaBeranda, ambilAlbumBeranda, hitungKegiatanPublik },
+    { ambilBidang, hitungPengurusAktif },
+  ] = await Promise.all([import("./konten"), import("./organisasi")]);
+  const [agenda, berita, album, bidang, pengurusAktif, kegiatanTercatat] = await Promise.all([
+    ambilAgendaRingkas(),
+    ambilBeritaBeranda(),
+    ambilAlbumBeranda(),
     ambilBidang(),
     hitungPengurusAktif(),
+    hitungKegiatanPublik(),
   ]);
-  return { kegiatan, berita, album, bidang, pengurusAktif };
+  return { agenda, berita, album, bidang, pengurusAktif, kegiatanTercatat };
 });

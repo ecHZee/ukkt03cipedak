@@ -9,7 +9,8 @@ import type { Berita } from "@/domains/konten/types";
 import { ambilBerita } from "@/services/konten";
 import { ambilBidang } from "@/services/organisasi";
 import { FilterBidang } from "@/components/public/FilterBidang";
-import { bacaFilterBerita, cocokBidang } from "@/lib/filter-publik";
+import { PaginasiPublik } from "@/components/public/PaginasiPublik";
+import { bacaFilterBerita } from "@/lib/filter-publik";
 
 export const Route = createFileRoute("/berita/")({
   validateSearch: bacaFilterBerita,
@@ -20,8 +21,9 @@ export const Route = createFileRoute("/berita/")({
         "Berita resmi Karang Taruna RW 03 Cipedak — pengumuman, liputan kegiatan, dan arsip lintas bidang.",
       path: "/berita",
     }),
-  loader: async () => {
-    const [berita, bidang] = await Promise.all([ambilBerita(), ambilBidang()]);
+  loaderDeps: ({ search }) => search,
+  loader: async ({ deps }) => {
+    const [berita, bidang] = await Promise.all([ambilBerita(deps), ambilBidang()]);
     return { berita, bidang };
   },
   component: BeritaPage,
@@ -34,7 +36,7 @@ function BeritaPage() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   // Berita utama ikut filter: kategori terpilih tidak boleh masih menampilkan berita bidang lain.
-  const tersaring = berita.filter((b) => cocokBidang(b.bidang, search.bidang));
+  const tersaring = berita.items;
   const featured = tersaring[0];
   const secondary = tersaring.slice(1);
 
@@ -181,6 +183,11 @@ function BeritaPage() {
               ))}
             </div>
           )}
+          <PaginasiPublik
+            halaman={search.halaman}
+            adaBerikut={berita.adaBerikut}
+            pindah={(halaman) => void navigate({ search: (lama) => ({ ...lama, halaman }) })}
+          />
         </div>
       </section>
     </PageShell>

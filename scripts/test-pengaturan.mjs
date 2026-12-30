@@ -23,6 +23,12 @@ async function kontenPublik(nilai) {
       if (k === "publik") publik = v;
       return chain;
     },
+    range() {
+      return chain;
+    },
+    limit() {
+      return chain;
+    },
     then(ok, bad) {
       return Promise.resolve({
         data: Object.entries(nilai).map(([key, value]) => ({ key, value })),

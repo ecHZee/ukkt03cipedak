@@ -18,7 +18,6 @@ import { PengumumanBanner } from "@/components/public/landing/PengumumanBanner";
 import { Footer } from "@/components/public/landing/Footer";
 import { SectionHeader } from "@/components/public/landing/SectionHeader";
 
-import { pilihKegiatanTerdekat } from "@/lib/konten-publik";
 import { ambilBerandaPublikFn } from "@/services/publik.functions";
 import { useSitus } from "@/hooks/use-situs";
 
@@ -34,11 +33,11 @@ export const Route = createFileRoute("/")({
 });
 
 function Index() {
-  const { kegiatan, berita, album, bidang, pengurusAktif } = Route.useLoaderData();
+  const { agenda, berita, album, bidang, pengurusAktif, kegiatanTercatat } = Route.useLoaderData();
   const { pengaturan } = useSitus();
   const namaBidang = Object.fromEntries(bidang.map((b) => [b.slug, b.singkat]));
-  const terdekat = pilihKegiatanTerdekat(kegiatan);
-  const rutin = kegiatan.filter((k) => k.rutin && k.jadwal).map((k) => `${k.judul} · ${k.jadwal}`);
+  const terdekat = agenda.pilihan;
+  const rutin = agenda.rutin.filter((k) => k.jadwal).map((k) => `${k.judul} · ${k.jadwal}`);
 
   // Bagian tanpa data disembunyikan; nomor bagian dihitung dari yang tampil saja.
   let nomor = 0;
@@ -77,7 +76,7 @@ function Index() {
                   pengurusAktif,
                   jumlahRt: pengaturan.jumlahRt,
                   jumlahBidang: bidang.length,
-                  kegiatanTercatat: kegiatan.length,
+                  kegiatanTercatat,
                 }}
               />
             </div>

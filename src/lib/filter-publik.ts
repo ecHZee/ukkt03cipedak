@@ -9,7 +9,7 @@ const BIDANG = [
   "inventaris",
   "umum",
 ];
-const STATUS = ["rencana", "berjalan", "selesai", "batal"];
+const STATUS = ["rencana", "berjalan", "selesai", "batal"] as const;
 const KATEGORI = [
   "lpj-kegiatan",
   "proposal",
@@ -19,29 +19,42 @@ const KATEGORI = [
   "template-surat",
   "lainnya",
 ];
-const pilih = (nilai: unknown, pilihan: string[]) =>
-  typeof nilai === "string" && pilihan.includes(nilai) ? nilai : undefined;
+const pilih = <T extends string>(nilai: unknown, pilihan: readonly T[]): T | undefined =>
+  pilihan.find((opsi) => opsi === nilai);
 
-type FilterBerita = { bidang?: string };
-type FilterKegiatan = FilterBerita & { status?: string };
-type FilterArsip = FilterBerita & { tahun?: number; kategori?: string; q?: string };
+export type FilterBerita = { bidang?: string; halaman?: number };
+export type FilterKegiatan = FilterBerita & { status?: (typeof STATUS)[number]; q?: string };
+export type FilterGaleri = FilterBerita & { tahun?: number };
+export type FilterArsip = FilterGaleri & { kategori?: string; q?: string };
 
 export function bacaFilterBerita(s: Record<string, unknown>): FilterBerita {
-  return { bidang: pilih(s.bidang, BIDANG) };
+  const halaman =
+    typeof s.halaman === "string" || typeof s.halaman === "number" ? Number(s.halaman) : NaN;
+  return {
+    bidang: pilih(s.bidang, BIDANG),
+    ...(Number.isSafeInteger(halaman) && halaman > 1 ? { halaman } : {}),
+  };
 }
 
 export function bacaFilterKegiatan(s: Record<string, unknown>): FilterKegiatan {
-  return { ...bacaFilterBerita(s), status: pilih(s.status, STATUS) };
+  const q = bacaPencarian(s.q);
+  return { ...bacaFilterBerita(s), status: pilih(s.status, STATUS), ...(q ? { q } : {}) };
 }
 
-export function bacaFilterArsip(s: Record<string, unknown>): FilterArsip {
+function bacaPencarian(nilai: unknown) {
+  return typeof nilai === "string" ? nilai.trim().slice(0, 120) || undefined : undefined;
+}
+
+export function bacaFilterGaleri(s: Record<string, unknown>): FilterGaleri {
   const tahun = typeof s.tahun === "number" || typeof s.tahun === "string" ? Number(s.tahun) : NaN;
   return {
     ...bacaFilterBerita(s),
     tahun: Number.isInteger(tahun) && tahun >= 1900 && tahun <= 2100 ? tahun : undefined,
-    kategori: pilih(s.kategori, KATEGORI),
-    q: typeof s.q === "string" && s.q.trim() ? s.q.trim().slice(0, 120) : undefined,
   };
+}
+
+export function bacaFilterArsip(s: Record<string, unknown>): FilterArsip {
+  return { ...bacaFilterGaleri(s), kategori: pilih(s.kategori, KATEGORI), q: bacaPencarian(s.q) };
 }
 
 export function cocokBidang(nilai: string | null, pilihan?: string) {

@@ -14,8 +14,20 @@ import {
 } from "./lib/header-keamanan";
 
 type ServerEntry = {
-  fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
+  fetch: (request: Request, opsi: { inlineCss: boolean }) => Promise<Response> | Response;
 };
+
+const halamanDaftar = new Set(["/kegiatan", "/berita", "/galeri", "/arsip"]);
+
+function slugDetailTerlaluPanjang(path: string) {
+  const slug = /^\/(?:kegiatan|berita|galeri|program)\/([^/]+)\/?$/.exec(path)?.[1];
+  if (!slug) return false;
+  try {
+    return decodeURIComponent(slug).length > 120;
+  } catch {
+    return false;
+  }
+}
 
 let serverEntryPromise: Promise<ServerEntry> | undefined;
 
@@ -48,11 +60,24 @@ async function normalizeCatastrophicSsrResponse(response: Response): Promise<Res
 }
 
 export default {
-  async fetch(request: Request, env: unknown, ctx: unknown) {
+  async fetch(request: Request, _env: unknown, ctx: unknown) {
     const nonce = buatNonceKeamanan();
     const amankan = (response: Response) => pasangHeaderKeamanan(response, nonce);
     try {
       const path = new URL(request.url).pathname;
+      if (slugDetailTerlaluPanjang(path)) {
+        return amankan(
+          responsDinamis(
+            new Response(request.method === "HEAD" ? null : "Halaman tidak ditemukan.", {
+              status: 404,
+              headers: {
+                "Content-Type": "text/plain; charset=utf-8",
+                "X-Robots-Tag": "noindex, nofollow",
+              },
+            }),
+          ),
+        );
+      }
       if (path === "/sitemap.xml" || path === "/robots.txt") {
         return amankan((await (await import("./seo/sitemap.server")).layaniSeo(request))!);
       }
@@ -82,7 +107,10 @@ export default {
         return amankan(await layaniMedia(request, { waitUntil: tugas.waitUntil?.bind(tugas) }));
       }
       const handler = await getServerEntry();
-      const response = await denganNonceKeamanan(nonce, () => handler.fetch(request, env, ctx));
+      const response = await denganNonceKeamanan(nonce, () =>
+        // Daftar memakai CSS yang sama lewat aset supaya markup 24 kartu tetap ringkas.
+        handler.fetch(request, { inlineCss: !halamanDaftar.has(path.replace(/\/$/, "")) }),
+      );
       const hasil = responsDinamis(await normalizeCatastrophicSsrResponse(response));
       if (
         path === "/login" ||

@@ -74,6 +74,12 @@ async function muat(data = dataAwal(), rusak = null) {
             call.filter[k] = v;
             return chain;
           },
+          range() {
+            return chain;
+          },
+          limit() {
+            return chain;
+          },
           order() {
             return chain;
           },
@@ -81,7 +87,9 @@ async function muat(data = dataAwal(), rusak = null) {
             return Promise.resolve({
               data:
                 data[tabel]?.filter((r) =>
-                  Object.entries(call.filter).every(([k, v]) => r[k] === v),
+                  Object.entries(call.filter).every(([k, v]) =>
+                    k === "bidang.slug" ? r.bidang?.slug === v : r[k] === v,
+                  ),
                 ) ?? null,
               error: tabel === rusak ? { message: "uji koneksi gagal" } : null,
             }).then(resolve, reject);

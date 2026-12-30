@@ -14,8 +14,10 @@ import { AdminShell } from "@/components/admin/AdminShell";
 import { FormBerita } from "@/components/admin/FormBerita";
 import { kelasIsian } from "@/components/admin/FormKegiatan";
 import { Button } from "@/components/ui/button";
+import { IsiKonten } from "@/components/public/IsiKonten";
 import { ruangBeritaFn, simpanBeritaFn, hapusBeritaFn } from "@/services/berita-admin.functions";
 import { STATUS_BERITA, bolehTerbitBerita, type BeritaAdmin } from "@/lib/berita-admin";
+import { urlPublik } from "@/services/storage";
 
 export const Route = createFileRoute("/admin/berita")({
   validateSearch: (s: Record<string, unknown>): { sunting?: string; tambah?: boolean } => ({
@@ -44,6 +46,9 @@ function Page() {
     berita: BeritaAdmin;
     aksi: "draft" | "terbit" | "hapus";
   } | null>(null);
+  const tinjau = konfirmasi?.aksi === "terbit" ? konfirmasi.berita : null;
+  const sampulTinjauan = tinjau ? ruang.sampul.find((s) => s.id === tinjau.cover_id) : null;
+  const urlSampul = sampulTinjauan ? urlPublik("media", sampulTinjauan.storage_path) : null;
   const aktif = ruang.berita.find((b) => b.id === sunting);
   const daftar = ruang.berita.filter(
     (b) =>
@@ -119,7 +124,10 @@ function Page() {
           if (!open) setKonfirmasi(null);
         }}
       >
-        <AlertDialogContent data-admin-dialog className="max-w-[calc(100%-2rem)] sm:max-w-lg">
+        <AlertDialogContent
+          data-admin-dialog
+          className={`max-h-[90dvh] max-w-[calc(100%-2rem)] overflow-y-auto ${tinjau ? "sm:max-w-2xl" : "sm:max-w-lg"}`}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>
               {konfirmasi?.aksi === "hapus"
@@ -136,6 +144,19 @@ function Page() {
                   : "Pengajuan dikembalikan ke draf agar penulis bisa memperbaikinya."}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {tinjau && (
+            <article className="min-w-0 space-y-3 [overflow-wrap:anywhere]">
+              <h3 className="font-heading text-xl font-semibold">{tinjau.judul}</h3>
+              {urlSampul && (
+                <img
+                  src={urlSampul}
+                  alt={sampulTinjauan?.caption || tinjau.judul}
+                  className="max-h-56 w-full rounded-lg object-contain"
+                />
+              )}
+              <IsiKonten isi={tinjau.isi} ringkasan={tinjau.ringkasan ?? ""} />
+            </article>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel>Batal</AlertDialogCancel>
             <AlertDialogAction

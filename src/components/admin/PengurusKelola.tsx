@@ -371,8 +371,8 @@ function EditorPengurus({
                 setForm({
                   ...form,
                   aktif: e.target.checked,
-                  izin_foto: e.target.checked ? form.izin_foto : false,
-                  foto_path: e.target.checked ? form.foto_path : null,
+                  izin_foto: e.target.checked ? dasar.izin_foto : false,
+                  foto_path: e.target.checked ? dasar.foto_path : null,
                 });
                 if (!e.target.checked) setFile(null);
               }}
@@ -426,7 +426,15 @@ function EditorPengurus({
               Pemilik foto telah menyetujui foto ini tampil di website untuk umum.
             </label>
             {file && (
-              <Button variant="outline" disabled={sibuk} onClick={() => setFile(null)}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={sibuk}
+                onClick={() => {
+                  setFile(null);
+                  setForm((v) => ({ ...v, izin_foto: dasar.izin_foto }));
+                }}
+              >
                 Batalkan foto baru
               </Button>
             )}

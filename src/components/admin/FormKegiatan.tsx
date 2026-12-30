@@ -1,5 +1,6 @@
 import { useIsianBelumDisimpan } from "@/hooks/use-isian-belum-disimpan";
 import { PeringatanIsian } from "./PeringatanIsian";
+import { KonfirmasiDraf } from "./KonfirmasiDraf";
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -62,6 +63,7 @@ export function FormKegiatan({
   const [pesan, setPesan] = useState("");
   const [sibuk, setSibuk] = useState(false);
   const [konfirmasi, setKonfirmasi] = useState(false);
+  const [konfirmasiDraf, setKonfirmasiDraf] = useState(false);
   const kunci = useRef(false);
   const form = useRef<HTMLFormElement>(null);
   const kembali = useRef<HTMLButtonElement>(null);
@@ -80,11 +82,18 @@ export function FormKegiatan({
     setGalat((lama) => ({ ...lama, [k]: "" }));
     setPesan("");
   }
-  async function simpan(e: FormEvent<HTMLFormElement>) {
+  function ajukanSimpan(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (kunci.current) return;
     const pemicu = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null;
-    const status = (pemicu?.value || "draft") as FormulirKegiatan["status"];
+    const status = (pemicu?.value || awal.status) as FormulirKegiatan["status"];
+    if (status === "draft" && awal.status !== "draft") {
+      setKonfirmasiDraf(true);
+      return;
+    }
+    void simpan(status);
+  }
+  async function simpan(status: FormulirKegiatan["status"]) {
+    if (kunci.current) return;
     const valid = formulirKegiatan.safeParse({ ...data, status });
     if (!valid.success) {
       setGalat(Object.fromEntries(valid.error.issues.map((i) => [i.path[0], i.message])));
@@ -153,7 +162,7 @@ export function FormKegiatan({
       </div>
       <form
         ref={form}
-        onSubmit={simpan}
+        onSubmit={ajukanSimpan}
         noValidate
         className="max-w-4xl space-y-6"
         aria-busy={sibuk}
@@ -354,7 +363,11 @@ export function FormKegiatan({
           </p>
           <div className="flex flex-wrap gap-3">
             <Button type="submit" value="draft" variant="outline" disabled={sibuk}>
-              {sibuk ? "Menyimpan…" : "Simpan draf"}
+              {sibuk
+                ? "Menyimpan…"
+                : kegiatan?.status === "terbit"
+                  ? "Tarik ke draf"
+                  : "Simpan draf"}
             </Button>
             <Button type="submit" value="review" variant="outline" disabled={sibuk}>
               Ajukan persetujuan
@@ -376,6 +389,13 @@ export function FormKegiatan({
           )}
         </div>
       </form>
+      <KonfirmasiDraf
+        buka={konfirmasiDraf}
+        terbit={awal.status === "terbit"}
+        fokus={() => form.current?.querySelector<HTMLElement>("#kegiatan-judul")?.focus()}
+        tutup={() => setKonfirmasiDraf(false)}
+        simpan={() => void simpan("draft")}
+      />
       <AlertDialog open={konfirmasi} onOpenChange={setKonfirmasi}>
         <AlertDialogContent
           data-admin-dialog

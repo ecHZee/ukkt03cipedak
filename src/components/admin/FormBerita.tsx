@@ -15,6 +15,7 @@ import { kelasIsian } from "./FormKegiatan";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { IsiKonten } from "@/components/public/IsiKonten";
+import { KonfirmasiDraf } from "./KonfirmasiDraf";
 
 type Ruang = Awaited<ReturnType<typeof ruangBeritaFn>>;
 export function FormBerita({
@@ -44,6 +45,7 @@ export function FormBerita({
     [galat, setGalat] = useState<Record<string, string>>({}),
     [pesan, setPesan] = useState(""),
     [sibuk, setSibuk] = useState(false),
+    [konfirmasiDraf, setKonfirmasiDraf] = useState(false),
     [pratinjau, setPratinjau] = useState(false),
     [file, setFile] = useState<File | null>(null),
     [preview, setPreview] = useState<string | null>(null),
@@ -77,11 +79,18 @@ export function FormBerita({
     setGalat((g) => ({ ...g, [key]: "" }));
     setPesan("");
   }
-  async function simpan(e: FormEvent<HTMLFormElement>) {
+  function ajukanSimpan(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const status = (((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value ||
+      awal.status) as FormulirBerita["status"];
+    if (status === "draft" && awal.status !== "draft") {
+      setKonfirmasiDraf(true);
+      return;
+    }
+    void simpan(status);
+  }
+  async function simpan(status: FormulirBerita["status"]) {
     if (kunci.current) return;
-    const status =
-      ((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement | null)?.value || "draft";
     const valid = formulirBerita.safeParse({ ...data, status });
     if (!valid.success) {
       setGalat(Object.fromEntries(valid.error.issues.map((i) => [i.path[0], i.message])));
@@ -162,7 +171,7 @@ export function FormBerita({
       </div>
       <form
         ref={form}
-        onSubmit={simpan}
+        onSubmit={ajukanSimpan}
         noValidate
         aria-busy={sibuk}
         className="max-w-4xl space-y-6"
@@ -342,6 +351,13 @@ export function FormBerita({
           )}
         </div>
       </form>
+      <KonfirmasiDraf
+        buka={konfirmasiDraf}
+        terbit={awal.status === "terbit"}
+        fokus={() => form.current?.querySelector<HTMLElement>("#berita-judul")?.focus()}
+        tutup={() => setKonfirmasiDraf(false)}
+        simpan={() => void simpan("draft")}
+      />
       <Dialog open={pratinjau} onOpenChange={setPratinjau}>
         <DialogContent
           data-admin-dialog

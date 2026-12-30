@@ -1,3 +1,4 @@
+import { alamatSupabaseRuntime, kunciPublikSupabaseRuntime } from "@/integrations/supabase/env";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
@@ -34,10 +35,10 @@ export async function gantiPasswordAwal({
 
   // Gunakan identitas pemilik di Auth agar kebijakan password dan sesi Supabase tetap berlaku.
   // Klien server tidak menyimpan sesi browser, jadi teruskan Bearer terverifikasi ke API Auth.
-  const r = await fetch(new URL("/auth/v1/user", process.env.SUPABASE_URL!), {
+  const r = await fetch(new URL("/auth/v1/user", alamatSupabaseRuntime()!), {
     method: "PUT",
     headers: {
-      apikey: process.env.SUPABASE_PUBLISHABLE_KEY!,
+      apikey: kunciPublikSupabaseRuntime()!,
       Authorization: token,
       "Content-Type": "application/json",
     },

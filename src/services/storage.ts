@@ -14,7 +14,6 @@ export const BATAS = {
   fotoSisiTerpanjang: 1920,
   thumbSisiTerpanjang: 480,
   kualitasWebp: 0.8,
-  videoMaksByte: 50 * 1024 * 1024,
   dokumenMaksByte: 20 * 1024 * 1024,
 } as const;
 
@@ -117,30 +116,6 @@ export async function unggahFotoProfil(file: File, akunId: string) {
   const path = `profil/${akunId}/${idAcak()}.webp`;
   await unggah("media", path, f.utama, "image/webp", "0");
   return path;
-}
-
-export async function unggahVideo(file: File, folder: string) {
-  if (!["video/mp4", "video/webm", "video/quicktime"].includes(file.type)) {
-    throw new Error("Format video harus MP4, WebM, atau MOV.");
-  }
-  if (file.size > BATAS.videoMaksByte) {
-    throw new Error(
-      "Video lebih dari 50 MB. Unggah ke YouTube/Instagram/TikTok lalu tempel link-nya.",
-    );
-  }
-  const ext = file.type === "video/webm" ? "webm" : file.type === "video/quicktime" ? "mov" : "mp4";
-  const path = `${folder}/${idAcak()}.${ext}`;
-  await unggah("media", path, file, file.type);
-  return { path, ukuranByte: file.size };
-}
-
-export async function unggahDokumen(file: File, folder: string, internal: boolean) {
-  if (file.type !== "application/pdf") throw new Error("Dokumen harus berformat PDF.");
-  if (file.size > BATAS.dokumenMaksByte) throw new Error("Dokumen lebih dari 20 MB.");
-  const bucket = internal ? "dokumen-internal" : "dokumen-publik";
-  const path = `${folder}/${idAcak()}.pdf`;
-  await unggah(bucket, path, file, "application/pdf");
-  return { bucket, path, ukuranByte: file.size };
 }
 
 /** Arsip baru selalu privat, termasuk dokumen publik yang disajikan melalui gateway. */
@@ -315,14 +290,3 @@ function putDenganProgres(
 }
 
 export { urlPublik, bacaLinkVideo, type Embed } from "./media-publik";
-
-/** Link sementara (10 menit) untuk dokumen internal — hanya berhasil untuk pengurus yang berhak. */
-export async function urlSementara(path: string, detik = 600) {
-  const { data, error } = await supabase.storage
-    .from("dokumen-internal")
-    .createSignedUrl(path, detik);
-  if (error || !data) throw new Error("Kamu tidak punya akses ke dokumen ini.");
-  return data.signedUrl;
-}
-
-// ------------------------------------------------------------------ video dari link

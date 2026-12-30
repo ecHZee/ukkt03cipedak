@@ -1,3 +1,4 @@
+import { alamatSupabaseRuntime, kunciPublikSupabaseRuntime } from "@/integrations/supabase/env";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { pathArsip } from "@/lib/hari20-admin";
@@ -15,7 +16,7 @@ export async function layaniDokumen(request: Request) {
   if (!/^[0-9a-f-]{36}$/.test(id))
     return new Response("Dokumen tidak tersedia.", { status: 404, headers: h });
   try {
-    const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_PUBLISHABLE_KEY!, {
+    const db = createClient(alamatSupabaseRuntime()!, kunciPublikSupabaseRuntime()!, {
       auth: { persistSession: false, autoRefreshToken: false },
     });
     const r = await db

@@ -1,3 +1,5 @@
+import { alamatSupabase } from "@/integrations/supabase/env";
+
 /** Pembacaan media publik tidak menarik kode unggah dan fungsi CMS ke beranda. */
 
 /** URL publik untuk file di bucket publik. Path yang sudah berupa URL penuh dikembalikan apa adanya. */
@@ -6,7 +8,7 @@ export function urlPublik(bucket: "media" | "dokumen-publik", path: string | nul
   if (bucket === "media" && path.startsWith("b2:galeri/")) return `/media/${path.slice(3)}`;
   if (/^https?:\/\//.test(path)) return path;
   // Sama dengan getPublicUrl tanpa menginisialisasi SDK Auth/Storage di halaman publik.
-  const base = import.meta.env?.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+  const base = alamatSupabase();
   if (!base) throw new Error("Alamat penyimpanan belum tersedia.");
   return encodeURI(`${base.replace(/\/$/, "")}/storage/v1/object/public/${bucket}/${path}`);
 }

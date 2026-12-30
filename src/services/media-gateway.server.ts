@@ -1,3 +1,4 @@
+import { alamatSupabaseRuntime, kunciPublikSupabaseRuntime } from "@/integrations/supabase/env";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { bacaB2 } from "./b2.server";
@@ -46,11 +47,9 @@ export async function layaniMedia(
       opsi?.publik ??
       (async (p: string) => {
         // Client anonim baru, tanpa cookie/JWT pemanggil dan tanpa service role.
-        const db = createClient<Database>(
-          process.env.SUPABASE_URL!,
-          process.env.SUPABASE_PUBLISHABLE_KEY!,
-          { auth: { persistSession: false, autoRefreshToken: false } },
-        );
+        const db = createClient<Database>(alamatSupabaseRuntime()!, kunciPublikSupabaseRuntime()!, {
+          auth: { persistSession: false, autoRefreshToken: false },
+        });
         const r = await db
           .from("media")
           .select("mime,ukuran_bytes,album:album!media_album_id_fkey!inner(status)")

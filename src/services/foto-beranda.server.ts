@@ -1,3 +1,4 @@
+import { alamatSupabaseRuntime, kunciPublikSupabaseRuntime } from "@/integrations/supabase/env";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { polaFotoBeranda, kunciCacheFotoBeranda } from "@/lib/foto-beranda";
@@ -12,11 +13,9 @@ type Tugas = { waitUntil?: (p: Promise<unknown>) => void };
 
 async function ambilFotoAktif() {
   // Selalu anonim: sesi pengunjung tidak boleh membuka aset draf atau pengaturan privat.
-  const db = createClient<Database>(
-    process.env.SUPABASE_URL!,
-    process.env.SUPABASE_PUBLISHABLE_KEY!,
-    { auth: { persistSession: false, autoRefreshToken: false } },
-  );
+  const db = createClient<Database>(alamatSupabaseRuntime()!, kunciPublikSupabaseRuntime()!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
   const { data, error } = await db
     .from("pengaturan")
     .select("value")
@@ -74,7 +73,7 @@ export async function layaniFotoBeranda(
     const baca =
       opsi?.baca ??
       ((p: string, method: string) =>
-        fetch(`${process.env.SUPABASE_URL}/storage/v1/object/public/media/${p}`, { method }));
+        fetch(`${alamatSupabaseRuntime()}/storage/v1/object/public/media/${p}`, { method }));
     // Tidak meneruskan cookie, JWT atau header pemanggil ke Storage.
     const asal = await baca(path, request.method);
     const ukuran = Number(asal.headers.get("content-length"));

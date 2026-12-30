@@ -1,3 +1,4 @@
+import { alamatSupabase } from "@/integrations/supabase/env";
 import { AsyncLocalStorage } from "node:async_hooks";
 
 const nonceRequest = new AsyncLocalStorage<string>();
@@ -15,7 +16,7 @@ export function nonceKeamanan() {
 }
 
 function kebijakanKonten(nonce: string) {
-  const url = import.meta.env?.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+  const url = alamatSupabase();
   const asal = url && URL.canParse(url) ? new URL(url) : null;
   const supabase = asal && ["http:", "https:"].includes(asal.protocol) ? " " + asal.origin : "";
   const b2 = "https://s3.us-west-004.backblazeb2.com";

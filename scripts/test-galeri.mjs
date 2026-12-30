@@ -10,7 +10,7 @@ const transpile = (path) =>
     compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
   }).outputText;
 
-async function service(baris, error = null, path = "../src/services/konten.ts") {
+async function service(baris, error = null) {
   const calls = [];
   const client = new vm.SyntheticModule(["supabase"], function () {
     this.setExport("supabase", {
@@ -58,7 +58,7 @@ async function service(baris, error = null, path = "../src/services/konten.ts") 
   const storage = new vm.SyntheticModule(["urlPublik"], function () {
     this.setExport("urlPublik", (_bucket, path) => (path ? `https://media.invalid/${path}` : null));
   });
-  const mod = new vm.SourceTextModule(transpile(path));
+  const mod = new vm.SourceTextModule(transpile("../src/services/konten.ts"));
   const nilaiPengaturan = await muatTypescript("src/lib/pengaturan-admin.ts");
   const pengaturan = new vm.SyntheticModule(Object.keys(nilaiPengaturan), function () {
     for (const [k, v] of Object.entries(nilaiPengaturan)) this.setExport(k, v);
@@ -196,7 +196,7 @@ test("daftar album: jumlah, cover dan filter terbit tetap eksplisit", async () =
 });
 
 test("video: YouTube watch/shorts, Instagram dan TikTok menjadi URL iframe penyedia", async () => {
-  const { api } = await service(null, null, "../src/services/media-publik.ts");
+  const api = await muatTypescript("src/services/media-publik.ts");
   const baca = api.bacaLinkVideo;
   assert.equal(
     baca("https://youtu.be/abcdefghijk").embedUrl,
@@ -219,7 +219,7 @@ test("video: YouTube watch/shorts, Instagram dan TikTok menjadi URL iframe penye
 });
 
 test("video: tolak skema, host tiruan, kredensial URL, port dan ID invalid", async () => {
-  const { api } = await service(null, null, "../src/services/media-publik.ts");
+  const api = await muatTypescript("src/services/media-publik.ts");
   for (const link of [
     "javascript:alert(1)",
     "http://youtu.be/abcdefghijk",

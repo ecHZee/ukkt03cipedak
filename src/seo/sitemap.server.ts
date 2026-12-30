@@ -1,3 +1,4 @@
+import { alamatSupabaseRuntime, kunciPublikSupabaseRuntime } from "@/integrations/supabase/env";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { SITE } from "@/constants/site";
@@ -45,11 +46,9 @@ export async function layaniSeo(request: Request) {
   } else {
     headers.set("Content-Type", "application/xml; charset=utf-8");
     // Selalu anonim: Authorization/cookie pemanggil tidak dapat memperluas isi sitemap.
-    const db = createClient<Database>(
-      process.env.SUPABASE_URL!,
-      process.env.SUPABASE_PUBLISHABLE_KEY!,
-      { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } },
-    );
+    const db = createClient<Database>(alamatSupabaseRuntime()!, kunciPublikSupabaseRuntime()!, {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
     try {
       body = buildSitemapXml(SITE.url, await ambilEntriSitemap(db));
     } catch {

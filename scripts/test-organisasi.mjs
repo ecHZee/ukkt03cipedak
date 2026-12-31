@@ -114,6 +114,7 @@ async function muat(data = dataAwal(), rusak = null) {
   const berkas = {
     "@/services/organisasi": "../src/services/organisasi.ts",
     "@/services/konten": "../src/services/konten.ts",
+    "./sampul-konten": "../src/services/sampul-konten.ts",
     "@/services/program": "../src/services/program.ts",
   };
   async function impor(specifier) {

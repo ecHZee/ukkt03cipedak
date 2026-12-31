@@ -113,6 +113,47 @@ const dbBph = {
     };
   },
 };
+test("SEC-07: loader BPH membawa URL dan caption sampul kegiatan review", async () => {
+  const { server } = await muatLayananKegiatan();
+  const cover = {
+    jenis: "foto",
+    storage_path: "berita/fixture/sampul_thumb.webp",
+    caption: "Sampul kerja bakti",
+  };
+  const pilih = [];
+  const db = {
+    from(tabel) {
+      if (tabel === "profiles") return dbBph.from();
+      const query = {
+        select(kolom) {
+          if (tabel === "kegiatan") pilih.push(kolom);
+          return this;
+        },
+        order() {
+          return this;
+        },
+        range() {
+          return this;
+        },
+        then(resolve) {
+          resolve({
+            data: tabel === "kegiatan" ? [{ ...dasar, status: "review", cover }] : [],
+            error: null,
+          });
+        },
+      };
+      return query;
+    },
+  };
+  const ruang = await server.ruangKegiatan(db, "bph");
+  assert.match(pilih[0], /cover:media!kegiatan_cover_id_fkey\(jenis, storage_path, caption\)/);
+  assert.equal(ruang.kegiatan[0].status, "review");
+  assert.deepEqual(ruang.kegiatan[0].sampul, {
+    url: "https://media.invalid/storage/v1/object/public/media/berita/fixture/sampul_thumb.webp",
+    caption: cover.caption,
+  });
+  assert.equal(Object.hasOwn(ruang.kegiatan[0], "cover"), false);
+});
 test("Storage: jumlahkan semua halaman dan subfolder, jangan kirim path privat", async () => {
   const calls = [];
   const { server } = await muatLayananKegiatan({

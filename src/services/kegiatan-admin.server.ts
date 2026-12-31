@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import type { SampulKonten } from "@/domains/konten/types";
+import { sampulFoto } from "./sampul-konten";
 import {
   bolehKelolaKegiatan,
   bolehTerbitKegiatan,
@@ -37,13 +39,13 @@ export async function ruangKegiatan(db: Client, userId: string) {
       .order("label", { ascending: false }),
   ]);
   if (b.error || p.error) throw new Error("Gagal memuat pilihan bidang/periode. Coba muat ulang.");
-  const kegiatan: KegiatanAdmin[] = [];
+  const kegiatan: (KegiatanAdmin & { sampul: SampulKonten | null })[] = [];
   if (akses.bolehKontribusi) {
     // Batasi jangkauan di query, bukan sekadar menyembunyikan kartu di browser.
     for (let offset = 0; ; offset += 1000) {
       let q = db
         .from("kegiatan")
-        .select("*")
+        .select("*, cover:media!kegiatan_cover_id_fkey(jenis, storage_path, caption)")
         .order("updated_at", { ascending: false })
         .order("id")
         .range(offset, offset + 999);
@@ -52,7 +54,9 @@ export async function ruangKegiatan(db: Client, userId: string) {
         q = q.or(`bidang_id.eq.${akses.bidangId},and(bidang_id.is.null,created_by.eq.${userId})`);
       const { data, error } = await q;
       if (error || !data) throw new Error("Gagal memuat kegiatan. Coba muat ulang.");
-      kegiatan.push(...data.filter((k) => bolehKelolaKegiatan(akses, k)));
+      for (const { cover, ...k } of data) {
+        if (bolehKelolaKegiatan(akses, k)) kegiatan.push({ ...k, sampul: sampulFoto(cover) });
+      }
       if (data.length < 1000) break;
     }
   }

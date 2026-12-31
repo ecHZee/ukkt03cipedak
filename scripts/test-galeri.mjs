@@ -59,6 +59,7 @@ async function service(baris, error = null) {
     this.setExport("urlPublik", (_bucket, path) => (path ? `https://media.invalid/${path}` : null));
   });
   const mod = new vm.SourceTextModule(transpile("../src/services/konten.ts"));
+  const sampul = new vm.SourceTextModule(transpile("../src/services/sampul-konten.ts"));
   const nilaiPengaturan = await muatTypescript("src/lib/pengaturan-admin.ts");
   const pengaturan = new vm.SyntheticModule(Object.keys(nilaiPengaturan), function () {
     for (const [k, v] of Object.entries(nilaiPengaturan)) this.setExport(k, v);
@@ -68,6 +69,7 @@ async function service(baris, error = null) {
     for (const [k, v] of Object.entries(nilaiKontenPublik)) this.setExport(k, v);
   });
   await mod.link((specifier) => {
+    if (specifier === "./sampul-konten") return sampul;
     if (specifier === "@/lib/konten-publik") return kontenPublik;
     if (specifier === "@/integrations/supabase/client") return client;
     if (specifier === "@/services/media-publik") return storage;

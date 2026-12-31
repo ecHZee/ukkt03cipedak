@@ -11,7 +11,6 @@ import {
   STATUS_KEGIATAN,
   TAHAP_KEGIATAN,
   type FormulirKegiatan,
-  type KegiatanAdmin,
 } from "@/lib/kegiatan-admin";
 import { simpanKegiatanFn, type ruangKegiatanFn } from "@/services/kegiatan-admin.functions";
 import { Button } from "@/components/ui/button";
@@ -37,7 +36,7 @@ export function FormKegiatan({
   batal,
 }: {
   ruang: Ruang;
-  kegiatan?: KegiatanAdmin;
+  kegiatan?: Ruang["kegiatan"][number];
   selesai: (hasil: Awaited<ReturnType<typeof simpanKegiatanFn>>) => Promise<void>;
   batal: () => void;
 }) {
@@ -64,9 +63,11 @@ export function FormKegiatan({
   const [sibuk, setSibuk] = useState(false);
   const [konfirmasi, setKonfirmasi] = useState(false);
   const [konfirmasiDraf, setKonfirmasiDraf] = useState(false);
+  const [konfirmasiSetujui, setKonfirmasiSetujui] = useState(false);
   const kunci = useRef(false);
   const form = useRef<HTMLFormElement>(null);
   const kembali = useRef<HTMLButtonElement>(null);
+  const setujui = useRef<HTMLButtonElement>(null);
   const bolehTerbit = bolehTerbitKegiatan(akses, {
     bidang_id: data.bidang_id,
     created_by: kegiatan?.created_by ?? akses.id,
@@ -88,6 +89,10 @@ export function FormKegiatan({
     const status = (pemicu?.value || awal.status) as FormulirKegiatan["status"];
     if (status === "draft" && awal.status !== "draft") {
       setKonfirmasiDraf(true);
+      return;
+    }
+    if (status === "terbit" && awal.status === "review" && bolehTerbit) {
+      setKonfirmasiSetujui(true);
       return;
     }
     void simpan(status);
@@ -141,6 +146,21 @@ export function FormKegiatan({
       </div>
     );
   }
+  const sampul = kegiatan?.sampul;
+  const pratinjauSampul = sampul ? (
+    <figure className="min-w-0 space-y-1">
+      <img
+        src={sampul.url}
+        alt={sampul.caption || kegiatan?.judul || data.judul}
+        className="max-h-56 w-full rounded-lg object-contain"
+      />
+      {sampul.caption && (
+        <figcaption className="break-words text-sm text-ink-muted">{sampul.caption}</figcaption>
+      )}
+    </figure>
+  ) : kegiatan?.cover_id ? (
+    <p className="text-sm text-ink-muted">Sampul tidak dapat ditampilkan.</p>
+  ) : null;
   return (
     <>
       <PeringatanIsian penjagaan={penjagaan} />
@@ -177,6 +197,12 @@ export function FormKegiatan({
           <p className="text-sm text-ink-muted">
             Draf hanya terlihat oleh pengurus yang berhak. Kegiatan terbit tampil di agenda publik.
           </p>
+          {pratinjauSampul && (
+            <div className="space-y-2">
+              <h3 className="text-sm font-semibold">Foto sampul</h3>
+              {pratinjauSampul}
+            </div>
+          )}
           {field(
             "judul",
             "Judul kegiatan (wajib)",
@@ -373,8 +399,12 @@ export function FormKegiatan({
               Ajukan persetujuan
             </Button>
             {bolehTerbit && (
-              <Button type="submit" value="terbit" disabled={sibuk}>
-                {kegiatan?.status === "terbit" ? "Simpan perubahan terbit" : "Terbitkan kegiatan"}
+              <Button ref={setujui} type="submit" value="terbit" disabled={sibuk}>
+                {awal.status === "review"
+                  ? "Setujui"
+                  : awal.status === "terbit"
+                    ? "Simpan perubahan terbit"
+                    : "Terbitkan kegiatan"}
               </Button>
             )}
           </div>
@@ -396,6 +426,30 @@ export function FormKegiatan({
         tutup={() => setKonfirmasiDraf(false)}
         simpan={() => void simpan("draft")}
       />
+      <AlertDialog open={konfirmasiSetujui} onOpenChange={setKonfirmasiSetujui}>
+        <AlertDialogContent
+          data-admin-dialog
+          onCloseAutoFocus={(e) => {
+            e.preventDefault();
+            setujui.current?.focus();
+          }}
+          className="max-h-[90dvh] max-w-[calc(100%-2rem)] overflow-y-auto sm:max-w-lg"
+        >
+          <AlertDialogHeader>
+            <AlertDialogTitle>Setujui dan terbitkan kegiatan?</AlertDialogTitle>
+            <AlertDialogDescription className="break-words">
+              Kegiatan “{data.judul}” akan langsung tampil ke publik.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {pratinjauSampul}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Batal</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void simpan("terbit")}>
+              Setujui dan terbitkan
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={konfirmasi} onOpenChange={setKonfirmasi}>
         <AlertDialogContent
           data-admin-dialog

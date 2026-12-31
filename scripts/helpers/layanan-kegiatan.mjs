@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import { z } from "zod";
+import { muatTypescript } from "./muat-typescript.mjs";
 
 export async function muatLayananKegiatan(storage) {
   const modul = (path, options) =>
@@ -32,9 +33,15 @@ export async function muatLayananKegiatan(storage) {
       return admin;
     },
   });
+  const sampul = await muatTypescript("src/services/sampul-konten.ts", {
+    "@/integrations/supabase/env": { alamatSupabase: () => "https://media.invalid" },
+  });
   await server.link((s) => {
-    assert.equal(s, "@/lib/kegiatan-admin");
-    return lib;
+    if (s === "@/lib/kegiatan-admin") return lib;
+    assert.equal(s, "./sampul-konten");
+    return new vm.SyntheticModule(["sampulFoto"], function () {
+      this.setExport("sampulFoto", sampul.sampulFoto);
+    });
   });
   await server.evaluate();
   return { lib: lib.namespace, server: server.namespace };

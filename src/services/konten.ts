@@ -13,10 +13,10 @@ import type {
   KegiatanDetail,
   Pengaturan,
   Pengumuman,
-  SampulKonten,
 } from "@/domains/konten/types";
 import type { Dokumen, DokumenKategori } from "@/domains/dokumen/types";
 import { urlPublik } from "@/services/media-publik";
+import { sampulFoto } from "./sampul-konten";
 import { tampilanForm, urlAman } from "@/lib/pengaturan-admin";
 
 import type { FilterArsip, FilterBerita, FilterGaleri, FilterKegiatan } from "@/lib/filter-publik";
@@ -176,18 +176,6 @@ export async function hitungKegiatanPublik() {
 }
 
 // ------------------------------------------------------------------ berita
-
-function sampulFoto(
-  cover: { jenis: string; storage_path: string | null; caption: string | null } | null,
-): SampulKonten | null {
-  if (cover?.jenis !== "foto" || !cover.storage_path) return null;
-  const url = urlPublik("media", cover.storage_path);
-  // B2 disajikan melalui gateway origin yang sama; path harus cocok dengan pola gateway.
-  const gateway = /^\/media\/galeri\/(?!staging\/)[a-z0-9-]+\/[0-9a-f-]{36}\/[0-9a-f-]{36}\.webp$/;
-  return url && (/^https?:\/\//i.test(url) || gateway.test(url))
-    ? { url, caption: cover.caption }
-    : null;
-}
 
 /** Filter terbit tetap eksplisit walaupun yang membuka sedang login sebagai admin. */
 export async function ambilKegiatanSlug(slug: string): Promise<KegiatanDetail | null> {
@@ -455,8 +443,10 @@ export function ambilDokumenArsip(filter: FilterArsip = {}) {
 
 const teks = (v: unknown) => (typeof v === "string" && v.trim() !== "" ? v.trim() : null);
 
-export async function ambilPengaturan(): Promise<Pengaturan> {
-  const { data, error } = await supabase.from("pengaturan").select("key, value").eq("publik", true);
+export async function ambilPengaturan(signal?: AbortSignal): Promise<Pengaturan> {
+  const query = supabase.from("pengaturan").select("key, value").eq("publik", true);
+  if (signal) query.abortSignal(signal);
+  const { data, error } = await query;
   if (error || !data) gagal("pengaturan", error);
   const v = Object.fromEntries(data.map((r) => [r.key, r.value]));
   const tampilan = tampilanForm.safeParse(v["situs.tampilan"]);

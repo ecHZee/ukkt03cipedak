@@ -265,7 +265,12 @@ async function tesAlbumMedia() {
   await harusDitolak("Kabid B tidak bisa menambah foto ke album bidang A", "42501", () =>
     akun.kabidB.client
       .from("media")
-      .insert({ album_id: album?.id, bidang_id: bidang.A, jenis: "foto", storage_path: "x.webp" })
+      .insert({
+        album_id: album?.id,
+        bidang_id: bidang.A,
+        jenis: "foto",
+        storage_path: "uji/x.webp",
+      })
       .select(),
   );
   await harusBoleh("Kabid bisa menerbitkan albumnya", () =>
@@ -1071,9 +1076,9 @@ async function tesNegatif() {
   await admin.from("profiles").update({ izin_kontribusi: true }).eq("id", idG);
 
   /** Berita kontributor lengkap dengan baris media dan berkas aslinya. */
-  const beritaBersampul = async (status) => {
-    const path = `berita/${idG}/${RUN}-${status}.webp`;
-    await siapkan(`berkas ${status}`, unggahUji(G, "media", path, WEBP, "image/webp"));
+  const beritaBersampul = async (status, { nama = status, unggah = true } = {}) => {
+    const path = `berita/${idG}/${RUN}-${nama}.webp`;
+    if (unggah) await siapkan(`berkas ${nama}`, unggahUji(G, "media", path, WEBP, "image/webp"));
     const m = await siapkan(
       `media ${status}`,
       admin
@@ -1088,7 +1093,7 @@ async function tesNegatif() {
         .from("berita")
         .insert({
           judul: `UJI ${status}`,
-          slug: slug(`neg-${status}`),
+          slug: slug(`neg-${nama.replaceAll("_", "-")}`),
           bidang_id: bidang.A,
           status,
           cover_id: m.id,
@@ -1218,6 +1223,74 @@ async function tesNegatif() {
     await harusBoleh("[5] Kabid tetap boleh mengubah sampul terbit", () =>
       baris(A).update({ caption: "UJI Kabid" }).eq("id", terbit.m.id).select(),
     );
+
+    await harusBoleh(
+      "[CP 7B] Kabid bisa menyimpan kegiatan dengan sampul Storage yang baku",
+      () =>
+        A.from("kegiatan")
+          .insert({
+            judul: "Kegiatan Uji Bersampul",
+            slug: slug("kegiatan-bersampul"),
+            bidang_id: bidang.A,
+            mulai: "2026-10-04T07:00:00+07:00",
+            status: "review",
+            cover_id: review.m.id,
+          })
+          .select("cover:media!kegiatan_cover_id_fkey(storage_path)")
+          .single(),
+      (d) => d?.cover?.storage_path === review.path,
+    );
+
+    const sampulThumb = await beritaBersampul("terbit", { nama: "khusus_thumb" });
+    await harusDitolak("[CP 7B] Hapus sampul terbit bernama _thumb.webp", "baris=0", () =>
+      media(G).remove([sampulThumb.path]),
+    );
+    await masihAda("[CP 7B] Sampul _thumb.webp masih tersedia", "media", sampulThumb.path);
+    const turunan = terbit.path.replace(/\.webp$/, "_thumb.webp");
+    await harusDitolak("[CP 7B] Padanan thumbnail dari sampul terbit terkunci", "storage-403", () =>
+      unggahUji(G, "media", turunan, WEBP, "image/webp"),
+    );
+    for (const path of [
+      `berita/${idG}/a.webp?v=1`,
+      `x/../berita/${idG}/a.webp`,
+      `berita//${idG}/a.webp`,
+    ]) {
+      await harusDitolak(`[CP 7B] Jalur tidak baku ditolak (${path})`, "23514", () =>
+        baris(G).insert({ bidang_id: bidang.A, jenis: "foto", storage_path: path }).select(),
+      );
+    }
+    for (const status of ["review", "terbit"]) {
+      const { path } = await beritaBersampul(status, {
+        nama: `${status}-belakangan`,
+        unggah: false,
+      });
+      catat(
+        `[CP 7B] INSERT storage.objects untuk sampul ${status} ditolak RLS (42501)`,
+        sqlLokal(`
+          begin;
+          set local role authenticated;
+          set local request.jwt.claim.sub = '${idG}';
+          do $uji$
+          begin
+            insert into storage.objects (bucket_id, name) values ('media', '${path}');
+            raise exception 'RLS harus menolak INSERT objek sampul';
+          exception when insufficient_privilege then
+            if sqlerrm not like '%row-level security%' then raise; end if;
+          end;
+          $uji$;
+          select true;
+          rollback;
+        `) === "t",
+      );
+      await harusDitolak(
+        `[CP 7B] Storage API menolak unggah susulan sampul ${status}`,
+        "storage-403",
+        () => unggahUji(G, "media", path, WEBP, "image/webp"),
+      );
+      await harusBoleh(`[CP 7B] BPH yang berhak terbit bisa melengkapi sampul ${status}`, () =>
+        unggahUji(akun.bph.client, "media", path, WEBP, "image/webp"),
+      );
+    }
 
     // 6. HYG-15
     for (const [bucket, akhiran, isi, tipe] of [
@@ -1393,7 +1466,7 @@ async function tesKatalog() {
   sama("Tabel tanpa RLS", k.tanpa_rls, 0);
   sama("Policy tulis yang selalu true", k.tulis_bebas, 0);
   sama("Policy public", k.policy_public, 42);
-  sama("Policy storage", k.policy_storage, 20);
+  sama("Policy storage", k.policy_storage, 22);
   sama("SECURITY DEFINER tanpa search_path", k.definer_tanpa_search_path, 0);
   await mulaiTahap(7, "[12] Hak akses anon", async () => {
     sama("Tabel yang bisa ditulis anon", k.anon_bisa_tulis, 0);
@@ -1455,12 +1528,99 @@ async function tesPasswordAwal() {
   );
 }
 
-const kontrolTahap3 = sqlLokal(
+async function tesKuotaFolderStorage() {
+  console.log("\nKuota byte dan jumlah file Storage");
+  const { id, client } = akun.anggotaA;
+  await siapkan(
+    "aktifkan kontributor kuota",
+    admin.from("profiles").update({ izin_kontribusi: true }).eq("id", id).select("id").single(),
+  );
+  try {
+    for (const [folder, bucket, ekstensi, tipe, isi, ambangMiB, fileAwal] of [
+      ["berita", "media", "webp", "image/webp", WEBP, 90, 9],
+      ["arsip", "dokumen-internal", "pdf", "application/pdf", PDF, 80, 4],
+    ]) {
+      const awalan = `${folder}/${id}/`;
+      const filter = `bucket_id = '${bucket}' and starts_with(name, '${awalan}')`;
+      const unggah = () =>
+        unggahUji(client, bucket, `${awalan}${randomUUID()}.${ekstensi}`, isi, tipe);
+      const byteAwal = Number(
+        sqlLokal(`
+        select coalesce(sum((metadata->>'size')::bigint), 0) from storage.objects where ${filter}
+      `),
+      );
+      const sampel = [];
+      for (let n = 0; n < fileAwal; n++) {
+        const file = await siapkan(`unggah ${folder} di dalam kuota`, unggah());
+        sampel.push(file.path);
+      }
+      catat(
+        `[CP 7B] ${fileAwal} unggahan ${folder} di dalam kuota berhasil`,
+        sampel.length === fileAwal,
+      );
+
+      // Besarkan metadata fixture lokal saja agar uji tidak menyalin berkas puluhan MiB.
+      const byteTambahan = ambangMiB * 1024 * 1024 - byteAwal;
+      const perFile = Math.floor(byteTambahan / fileAwal);
+      const sisa = byteTambahan % fileAwal;
+      const daftar = sampel.map((path) => `'${path}'`).join(", ");
+      sqlLokal(`
+        update storage.objects set metadata = jsonb_set(metadata, '{size}', to_jsonb(
+          ${perFile} + case when name = '${sampel[0]}' then ${sisa} else 0 end
+        )) where ${filter} and name in (${daftar})
+      `);
+
+      const paralel = await Promise.all([unggah(), unggah()]);
+      const berhasil = paralel.filter(({ data, error }) => data && !error).length;
+      const ditolak = paralel.filter((hasil) => cocokPenolakan(hasil, "storage-403").lolos).length;
+      catat(
+        `[CP 7B] ${folder} di ambang byte: dua unggahan paralel, tepat satu diterima`,
+        berhasil === 1 && ditolak === 1,
+        `diterima ${berhasil}, ditolak karena akses/kuota ${ditolak}`,
+      );
+      const total = Number(
+        sqlLokal(`
+        select sum((metadata->>'size')::bigint) from storage.objects where ${filter}
+      `),
+      );
+      catat(
+        `[CP 7B] Total ${folder} tetap di bawah 100 MiB`,
+        total === ambangMiB * 1024 * 1024 + isi.length,
+      );
+      await harusDitolak(
+        `[CP 7B] ${folder} di atas ambang byte menolak unggahan berikutnya`,
+        "storage-403",
+        unggah,
+      );
+
+      if (folder === "arsip") {
+        sqlLokal(`
+          update storage.objects set metadata = jsonb_set(metadata, '{size}', to_jsonb(${isi.length}))
+          where ${filter} and name in (${daftar})
+        `);
+        const jumlah = Number(sqlLokal(`select count(*) from storage.objects where ${filter}`));
+        for (let n = jumlah; n < 12; n++)
+          await siapkan("unggah arsip di dalam batas jumlah", unggah());
+        const sesudah = Number(sqlLokal(`select count(*) from storage.objects where ${filter}`));
+        catat("[CP 7B] Folder arsip menerima tepat 12 file kecil", sesudah === 12);
+        await harusDitolak("[CP 7B] Folder arsip menolak file ke-13", "storage-403", unggah);
+      }
+    }
+  } finally {
+    await siapkan(
+      "pulihkan izin kontributor kuota",
+      admin.from("profiles").update({ izin_kontribusi: false }).eq("id", id).select("id").single(),
+    );
+  }
+}
+
+const kontrolMigrasi = sqlLokal(
   "select to_regprocedure('public.jaga_versi_media()') is not null and " +
-    "to_regprocedure('public.berkas_terkunci(text)') is not null",
+    "to_regprocedure('public.berkas_terkunci(text)') is not null and " +
+    "to_regprocedure('katar_storage.folder_masih_muat(text,text,uuid)') is not null",
 );
-if (kontrolTahap3 !== "t")
-  throw new Error("Pasang migrasi Tahap 3 pada database lokal sebelum tes.");
+if (kontrolMigrasi !== "t")
+  throw new Error("Pasang migrasi sampai CP 7B pada database lokal sebelum tes.");
 
 try {
   console.log(`🧪 Tes CRUD & hak akses (run ${RUN})`);
@@ -1477,6 +1637,7 @@ try {
   await tesGaleriB2();
   await tesHari20();
   await tesHari21();
+  await tesKuotaFolderStorage();
   await tesPasswordAwal();
 } catch (e) {
   gagalTeknis = e;

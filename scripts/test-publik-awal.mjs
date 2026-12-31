@@ -124,7 +124,9 @@ test("loader situs tetap memilih periode aktif dan mengembalikan objek polos", a
   const calls = [];
   const api = await muat("src/services/publik.functions.ts", {
     "@tanstack/react-start": serverFn,
-    "./daftar-publik": { dataPublik: (_kelompok, _filter, ambil) => ambil() },
+    "./daftar-publik.server": {
+      simpanDataAnonim: (request, _kunci, ambil) => ambil(request.signal),
+    },
     "@tanstack/react-start/server": {
       getRequest: () => new Request("https://web.invalid/tentang"),
     },
@@ -157,7 +159,9 @@ test("loader situs tanpa periode tetap null dan kegagalan data tidak disamarkan"
   let gagal = false;
   const api = await muat("src/services/publik.functions.ts", {
     "@tanstack/react-start": serverFn,
-    "./daftar-publik": { dataPublik: (_kelompok, _filter, ambil) => ambil() },
+    "./daftar-publik.server": {
+      simpanDataAnonim: (request, _kunci, ambil) => ambil(request.signal),
+    },
     "@tanstack/react-start/server": {
       getRequest: () => new Request("https://web.invalid/tentang"),
     },
@@ -369,7 +373,7 @@ test("cache query Arsip tidak dibagi antardua render SSR", async () => {
   clients.forEach((client) => client.clear());
 });
 
-test("cache SSR data menggabungkan Promise, menghapus error dan kedaluwarsa pada 45 detik", async (t) => {
+test("cache SSR data menggabungkan pengambilan, menghapus error dan kedaluwarsa pada 45 detik", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: 1000 });
   let request = new Request("https://web.invalid/kegiatan?acak=pertama");
   const { simpanDataPublik } = await muatTypescript("src/services/daftar-publik.server.ts", {
@@ -379,8 +383,7 @@ test("cache SSR data menggabungkan Promise, menghapus error dan kedaluwarsa pada
   const ambil = async () => ++kueri;
   const pertama = simpanDataPublik("kegiatan", ambil);
   request = new Request("https://web.invalid/kegiatan?acak=kedua");
-  assert.equal(simpanDataPublik("kegiatan", ambil), pertama);
-  assert.equal(await pertama, 1);
+  assert.deepEqual(await Promise.all([pertama, simpanDataPublik("kegiatan", ambil)]), [1, 1]);
   t.mock.timers.tick(44_999);
   assert.equal(await simpanDataPublik("kegiatan", ambil), 1);
   t.mock.timers.tick(1);
@@ -414,6 +417,62 @@ test("cache SSR data menggabungkan Promise, menghapus error dan kedaluwarsa pada
   }
   const sebelum = kueri;
   assert.equal(await simpanDataPublik("kegiatan", ambil), sebelum + 1);
+});
+
+test("cache situs: penunggu pulih ketika request pemilik dibatalkan dan hanya menyimpan hasil baru", async () => {
+  const { simpanDataAnonim } = await muatTypescript("src/services/daftar-publik.server.ts", {
+    "@tanstack/react-start/server": {
+      getRequest: () => assert.fail("cache situs memakai request langsung"),
+    },
+  });
+  const url = "https://web.invalid/login";
+  const kontrol = new AbortController();
+  const mulai = Promise.withResolvers();
+  const lama = Promise.withResolvers();
+  let kueri = 0;
+  const ambil = (signal) => {
+    if (++kueri === 1) {
+      mulai.resolve(signal);
+      return lama.promise;
+    }
+    return Promise.resolve("situs segar");
+  };
+  const pertama = simpanDataAnonim(new Request(url, { signal: kontrol.signal }), "situs", ambil);
+  const gagal = assert.rejects(pertama, { name: "AbortError" });
+  const signal = await mulai.promise;
+  const kedua = simpanDataAnonim(new Request(url), "situs", ambil);
+  kontrol.abort();
+  await gagal;
+  assert.equal(signal.aborted, true);
+  assert.equal(await kedua, "situs segar");
+  lama.resolve("data dari pekerjaan lama");
+  assert.equal(await simpanDataAnonim(new Request(url), "situs", ambil), "situs segar");
+  assert.equal(kueri, 2);
+});
+
+test("tenggat membersihkan pekerjaan yang tidak merespons abort dan mengizinkan pengambilan ulang", async () => {
+  const { gabungSementara } = await muatTypescript("src/lib/promise-bersama.server.ts");
+  const proses = new Map();
+  const simpan = [];
+  const opsi = { batasMs: 20, simpan: (hasil) => simpan.push(hasil) };
+  const signal = new AbortController().signal;
+  const lama = Promise.withResolvers();
+  // AbortSignal.timeout tidak menahan event loop Node sendirian.
+  const hidup = setTimeout(() => {}, 1_000);
+  try {
+    await assert.rejects(
+      gabungSementara(proses, "uji", signal, () => lama.promise, opsi),
+      {
+        name: "TimeoutError",
+      },
+    );
+    assert.equal(proses.size, 0);
+    assert.equal(await gabungSementara(proses, "uji", signal, async () => "baru", opsi), "baru");
+    lama.resolve("lama");
+    assert.deepEqual(simpan, ["baru"]);
+  } finally {
+    clearTimeout(hidup);
+  }
 });
 
 test("prioritas beranda hanya mengubah petunjuk script, mempertahankan body/header/cache", async () => {

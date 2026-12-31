@@ -83,6 +83,10 @@ export default {
         );
       }
       if (path === "/sitemap.xml" || path === "/robots.txt") {
+        if (path === "/sitemap.xml") {
+          const ditolak = await cekPembatas(request, "publik", path);
+          if (ditolak) return amankan(ditolak);
+        }
         return amankan((await (await import("./seo/sitemap.server")).layaniSeo(request))!);
       }
       if (path.startsWith("/berkas/dokumen/")) {

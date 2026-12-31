@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { cpSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { cpSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -28,6 +28,21 @@ function siapkanSumber(ruang) {
     cpSync(join(akar, file), join(ruang, file), { recursive: true });
   }
   symlinkSync(join(akar, "node_modules"), join(ruang, "node_modules"), "junction");
+  writeFileSync(
+    join(ruang, "pembatas-fixture.mjs"),
+    `
+    const jendela = new Map();
+    globalThis.__env__ = { BATAS_PUBLIK: { async limit({ key }) {
+      const sekarang = Date.now();
+      let data = jendela.get(key);
+      if (!data || sekarang - data.mulai >= 60_000) {
+        data = { mulai: sekarang, jumlah: 0 };
+        jendela.set(key, data);
+      }
+      return { success: ++data.jumlah <= 120 };
+    } } };
+  `,
+  );
 }
 
 function minta(path, { metode = "GET", headers = {} } = {}) {
@@ -172,6 +187,38 @@ function nilai({ jenis }, { status, headers, isi }, kueri) {
   }
 }
 
+async function ujiPembatasDanCache(hitungKueri) {
+  const awal = hitungKueri();
+  assert.equal((await minta("/sitemap.xml")).status, 200);
+  assert.equal(hitungKueri() - awal, 4);
+  assert.equal((await minta("/sitemap.xml", { metode: "HEAD" })).status, 200);
+  assert.equal(hitungKueri() - awal, 4, "HEAD memakai cache sitemap");
+
+  const sebelumSitus = hitungKueri();
+  assert.equal((await minta("/login")).status, 200);
+  assert.equal(hitungKueri() - sebelumSitus, 2);
+  assert.equal((await minta("/ganti-password")).status, 200);
+  assert.equal((await minta("/admin")).status, 200);
+  assert.equal(hitungKueri() - sebelumSitus, 2, "Tiga loader root berbagi cache situs");
+  console.log("LULUS cache sitemap GET/HEAD dan data situs lintas tiga rute");
+
+  const headers = { "CF-Connecting-IP": "192.0.2.18" };
+  for (const path of ["/sitemap.xml", "/login", "/admin", "/ganti-password"]) {
+    const mulai = performance.now();
+    for (let nomor = 1; nomor <= 120; nomor++) {
+      assert.equal((await minta(path, { headers })).status, 200, `${path} permintaan ${nomor}`);
+    }
+    const sebelum = hitungKueri();
+    const respons = await minta(path, { headers });
+    assert.ok(performance.now() - mulai < 60_000, `${path} harus diuji dalam satu menit`);
+    assert.equal(respons.status, 429, `${path} permintaan 121`);
+    assert.equal(respons.headers["retry-after"], "60");
+    assert.match(respons.headers["cache-control"] ?? "", /\bno-store\b/);
+    assert.equal(hitungKueri(), sebelum, "Permintaan terbatas tidak mencapai stub");
+    console.log(`LULUS SEC-16 ${path} 120×200 dan #121 HTTP 429, Retry-After 60`);
+  }
+}
+
 async function jalankan() {
   // Vite menolak path Windows dengan alias pendek yang berisi "~".
   const temp = realpathSync.native(tmpdir());
@@ -190,9 +237,13 @@ async function jalankan() {
     await new Promise((resolve, reject) => stub.once("error", reject).listen(0, host, resolve));
     const alamatStub = `http://${host}:${stub.address().port}`;
     const env = Object.fromEntries(
-      Object.entries(process.env).filter(
-        ([nama]) => !/^(VITE_|SUPABASE_|B2_|NODE_OPTIONS)/i.test(nama),
-      ),
+      Object.keys(process.env)
+        .filter((nama) =>
+          /^(PATH|SYSTEMROOT|WINDIR|COMSPEC|PATHEXT|TEMP|TMP|USERPROFILE|HOME|LOCALAPPDATA|APPDATA)$/i.test(
+            nama,
+          ),
+        )
+        .map((nama) => [nama, process.env[nama]]),
     );
     Object.assign(env, {
       VITE_SUPABASE_URL: alamatStub,
@@ -205,6 +256,8 @@ async function jalankan() {
     vite = spawn(
       process.execPath,
       [
+        "--import",
+        "./pembatas-fixture.mjs",
         join(ruang, "node_modules/vite/bin/vite.js"),
         "--host",
         host,
@@ -230,6 +283,7 @@ async function jalankan() {
     const awal = kueri;
     await minta("/");
     assert.ok(kueri > awal, "Beranda tidak mencapai stub Supabase lokal");
+    if (!process.argv.includes("--header-saja")) await ujiPembatasDanCache(() => kueri);
 
     const jalurHeader = [
       "/",

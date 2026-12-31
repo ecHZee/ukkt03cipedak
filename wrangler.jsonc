@@ -5,7 +5,7 @@
   "name": "katar-rw03",
   // Tetap lintas build; tanggal otomatis Nitro bisa melampaui runtime QA Wrangler yang dipin.
   "compatibility_date": "2026-10-19",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "enable_request_signal"],
   "observability": { "enabled": true },
   // Jangan hapus variabel yang diisi lewat dashboard saat deploy ulang.
   "keep_vars": true,

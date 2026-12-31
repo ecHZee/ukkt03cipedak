@@ -1,5 +1,5 @@
 import { AwsClient } from "aws4fetch";
-import { thumbB2 } from "@/lib/galeri-admin";
+import { thumbB2, tolakWebm } from "@/lib/galeri-admin";
 import { lokasiDiVideo, metadataDiWebp, PESAN_LOKASI } from "@/lib/metadata-lokasi";
 
 function konfigurasi() {
@@ -33,6 +33,7 @@ function alamat(path: string) {
   return { ...c, url: new URL(`${c.endpoint}/${c.bucket}/${path}`) };
 }
 export async function tandaPutB2(path: string, mime: string, ukuran?: number) {
+  tolakWebm(mime, path);
   if (!path.startsWith("galeri/staging/")) throw new Error("PUT hanya untuk staging.");
   const { aws, url } = alamat(path);
   url.searchParams.set("X-Amz-Expires", "300");
@@ -49,8 +50,15 @@ export async function tandaGetB2(path: string, detik = 300) {
   url.searchParams.set("X-Amz-Expires", String(detik));
   return (await aws.sign(url, { aws: { signQuery: true } })).url;
 }
-export async function bacaB2(path: string, method = "GET", range?: string, etag?: string) {
+export async function bacaB2(
+  path: string,
+  method = "GET",
+  range?: string,
+  etag?: string,
+  signal?: AbortSignal,
+) {
   const { aws, url } = alamat(path);
+  const tenggat = AbortSignal.timeout(method === "HEAD" ? 30_000 : 300_000);
   return aws.fetch(url, {
     method,
     // Cache media dikendalikan gateway setelah cek izin. Fetch bertanda tangan harus
@@ -58,7 +66,7 @@ export async function bacaB2(path: string, method = "GET", range?: string, etag?
     cache: "no-store",
     headers: { ...(range ? { Range: range } : {}), ...(etag ? { "If-Match": etag } : {}) },
     // Beri waktu streaming video besar; HEAD tetap cepat gagal saat jaringan bermasalah.
-    signal: AbortSignal.timeout(method === "HEAD" ? 30_000 : 300_000),
+    signal: signal ? AbortSignal.any([signal, tenggat]) : tenggat,
   });
 }
 export async function hapusB2(path: string) {
@@ -138,10 +146,6 @@ async function verifikasiObjek(path: string, mime: string, ukuran: number) {
   if (mime === "image/webp") {
     if (await metadataDiWebp(baca, ukuran))
       throw new Error("Foto masih menyimpan metadata EXIF atau XMP.");
-  } else if (mime === "video/webm") {
-    const b = await baca(0, Math.min(4, ukuran));
-    if (b[0] !== 0x1a || b[1] !== 0x45 || b[2] !== 0xdf || b[3] !== 0xa3)
-      throw new Error("Isi file tidak cocok dengan formatnya.");
   } else {
     const awal = await baca(0, Math.min(8, ukuran));
     if (new TextDecoder().decode(awal.subarray(4, 8)) !== "ftyp")
@@ -169,6 +173,8 @@ export type ObjekUnggahan = {
   thumb_bytes: number | null;
 };
 export async function finalkanObjekB2(u: ObjekUnggahan) {
+  tolakWebm(u.mime, u.staging_path);
+  tolakWebm(u.mime, u.final_path);
   await salinTerverifikasi(u.staging_path, u.final_path, u.mime, u.ukuran_bytes);
   if (u.thumb_bytes !== null)
     await salinTerverifikasi(

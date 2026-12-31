@@ -1,6 +1,7 @@
 import { alamatSupabaseRuntime, kunciPublikSupabaseRuntime } from "@/integrations/supabase/env";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
+import { gabungSementara, tungguSampaiAbort } from "@/lib/promise-bersama.server";
 import { bacaB2 } from "./b2.server";
 
 const pola =
@@ -9,7 +10,7 @@ type Tugas = { waitUntil?: (p: Promise<unknown>) => void };
 type InfoMedia = { mime: string | null; ukuran: number | null };
 type ObjekKecil = { isi: Uint8Array<ArrayBuffer>; status: number; headers: Headers };
 const batasGabung = 5 * 1024 * 1024;
-const unduhanKecil = new Map<string, Promise<ObjekKecil>>();
+const unduhanKecil = new Map<string, Promise<ObjekKecil | null>>();
 const mimeMedia = {
   webp: "image/webp",
   mp4: "video/mp4",
@@ -94,8 +95,8 @@ export async function layaniMedia(
     };
     if (hit) return kirim(hit, "HIT");
     const baca = opsi?.baca ?? bacaB2;
-    const ambil = async () => {
-      const asal = await baca(path, "GET", range ?? undefined);
+    const ambil = async (signal: AbortSignal) => {
+      const asal = await baca(path, "GET", range ?? undefined, undefined, signal);
       if (!asal.ok) {
         await asal.body?.cancel();
         return tolak(asal.status === 416 ? 416 : 404);
@@ -117,28 +118,38 @@ export async function layaniMedia(
       }
       return new Response(asal.body, { status: asal.status, headers });
     };
-    const simpan = (objek: Response) => {
-      if (cache && ctx.waitUntil && !range && objek.status === 200)
-        ctx.waitUntil(cache.put(new Request(key.url), objek.clone()));
-    };
-    if (!range && !thumb && info.ukuran && info.ukuran <= batasGabung) {
-      let unduhan = unduhanKecil.get(path);
-      if (!unduhan) {
-        unduhan = (async () => {
-          const objek = await ambil();
-          const isi = await bacaIsiKecil(objek);
-          const hasil = { isi, status: objek.status, headers: objek.headers };
-          simpan(new Response(isi, hasil));
-          return hasil;
-        })().finally(() => unduhanKecil.delete(path));
-        unduhanKecil.set(path, unduhan);
+    const kandidatKecil = thumb || (info.ukuran != null && info.ukuran <= batasGabung);
+    if (!range && kandidatKecil && !request.headers.has("Authorization")) {
+      const hasil = await gabungSementara(
+        unduhanKecil,
+        path,
+        request.signal,
+        async (signal) => {
+          const objek = await ambil(signal);
+          const panjang = objek.headers.get("content-length") ?? "";
+          // Thumbnail punya ukuran sendiri. Ukuran DB juga bisa berbeda dari panjang objek B2.
+          if (objek.ok && (!/^\d+$/.test(panjang) || Number(panjang) > batasGabung)) {
+            void objek.body?.cancel().catch(() => {});
+            return null;
+          }
+          const isi = await bacaIsiKecil(objek, signal);
+          if (objek.ok && isi.byteLength !== Number(panjang))
+            throw new Error("Ukuran media berbeda dari Content-Length");
+          return { isi, status: objek.status, headers: objek.headers };
+        },
+        {
+          simpan(hasil) {
+            if (hasil?.status === 200 && cache && ctx.waitUntil)
+              ctx.waitUntil(cache.put(key, new Response(hasil.isi, hasil)));
+          },
+        },
+      );
+      if (hasil) {
+        return kirim(new Response(hasil.isi, hasil), cache ? "MISS" : "BYPASS");
       }
-      const hasil = await unduhan;
-      return kirim(new Response(hasil.isi, hasil), cache ? "MISS" : "BYPASS");
     }
-    const objek = await ambil();
-    simpan(objek);
-    return kirim(objek, cache ? "MISS" : "BYPASS");
+    // Aliran besar, Range, dan ukuran tak diketahui tetap dimiliki request pemanggil.
+    return kirim(await ambil(request.signal), "BYPASS");
   } catch {
     return new Response("Media belum dapat dihubungi. Coba lagi.", {
       status: 503,
@@ -148,22 +159,25 @@ export async function layaniMedia(
 }
 
 /** Hanya byte yang dibagikan antarpemanggil dalam satu isolate, bukan stream milik request. */
-async function bacaIsiKecil(objek: Response): Promise<Uint8Array<ArrayBuffer>> {
+async function bacaIsiKecil(
+  objek: Response,
+  signal: AbortSignal,
+): Promise<Uint8Array<ArrayBuffer>> {
   const reader = objek.body?.getReader();
   const potongan: Uint8Array[] = [];
   let ukuran = 0;
   if (reader) {
     try {
       for (;;) {
-        const { done, value } = await reader.read();
+        const { done, value } = await tungguSampaiAbort(reader.read(), signal);
         if (done) break;
         ukuran += value.byteLength;
-        if (ukuran > batasGabung) {
-          await reader.cancel();
-          throw new Error("Ukuran media melebihi batas penggabungan");
-        }
+        if (ukuran > batasGabung) throw new Error("Ukuran media melebihi batas penggabungan");
         potongan.push(value);
       }
+    } catch (error) {
+      void reader.cancel().catch(() => {});
+      throw error;
     } finally {
       reader.releaseLock();
     }

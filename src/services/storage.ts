@@ -215,7 +215,7 @@ export async function unggahMediaAlbum(
     album_id: albumId,
     hash_sumber: hash,
     jenis: foto ? "foto" : "video",
-    mime: foto ? "image/webp" : (file.type as "video/mp4" | "video/webm" | "video/quicktime"),
+    mime: foto ? "image/webp" : (file.type as "video/mp4" | "video/quicktime"),
     ukuran_bytes: utama.size,
     thumb_bytes: foto?.thumb.size ?? null,
     lebar: foto?.lebar ?? null,

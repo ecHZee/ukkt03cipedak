@@ -144,7 +144,7 @@ function Page() {
                 <li>
                   Pilih foto/video dari perangkat, lalu Mulai / lanjutkan unggahan. Maksimal 40 file
                   sekali pilih dan 200 media per album. Foto maksimal 20 MB; video maksimal 200 MB.
-                  MP4/WebM paling mudah diputar.
+                  Gunakan MP4 atau MOV.
                 </li>
                 <li>
                   Tunggu sampai file tersimpan. Jika koneksi putus, biarkan tab terbuka; unggahan

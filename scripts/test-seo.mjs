@@ -7,7 +7,12 @@ const SITE = {
   shortName: "KT RW 03",
   tagline: "Kabar RW 03",
 };
-const mocks = { "@/constants/site": { SITE } };
+const mocks = {
+  "@/constants/site": { SITE },
+  "@tanstack/react-start/server": {
+    getRequest: () => assert.fail("Sitemap memakai request langsung"),
+  },
+};
 const seo = await muatTypescript("src/seo/generateMetadata.ts", mocks);
 const sitemap = await muatTypescript("src/seo/sitemap.ts");
 const organisasi = await muatTypescript("src/seo/organisasi.ts", mocks);
@@ -156,6 +161,10 @@ function dbUji(gagal = false) {
           q.range = [awal, akhir];
           return this;
         },
+        abortSignal(signal) {
+          q.signal = signal;
+          return this;
+        },
         then(resolve) {
           resolve(
             gagal && table === "berita"
@@ -214,9 +223,18 @@ test("endpoint GET/HEAD sama, header tepat; Authorization/cookie tidak dipakai",
   assert(!Object.hasOwn(opts, "global"));
   assert.equal(opts.auth.persistSession, false);
   assert((await r.text()).includes("/program/media"));
+  assert.equal(db.calls.length, 4);
   const h = await s.layaniSeo(new Request(SITE.url + "/sitemap.xml", { method: "HEAD" }));
   assert.equal(h.status, 200);
   assert.equal(await h.text(), "");
+  const cache = await s.layaniSeo(new Request(SITE.url + "/sitemap.xml?fixture=lain"));
+  assert.equal(cache.status, 200);
+  assert((await cache.text()).includes("/program/media"));
+  assert.equal(
+    db.calls.length,
+    8,
+    "HEAD dan GET anonim berbagi hasil; permintaan bersesi terpisah",
+  );
   const p = await s.layaniSeo(new Request(SITE.url + "/sitemap.xml", { method: "POST" }));
   assert.equal(p.status, 405);
   assert.equal(p.headers.get("allow"), "GET, HEAD");

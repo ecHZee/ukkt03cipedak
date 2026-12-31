@@ -1,6 +1,9 @@
 // scripts/test-gateway-hemat.mjs
 import assert from "node:assert/strict";
 import test from "node:test";
+import http from "node:http";
+import { Readable } from "node:stream";
+import { pipeline } from "node:stream/promises";
 import { muatTypescript } from "./helpers/muat-typescript.mjs";
 
 const ALBUM = "10000000-0000-4000-8000-000000000001";
@@ -22,6 +25,7 @@ function alat({ info = { mime: "image/webp", ukuran: 12 }, gagal = 0 } = {}) {
   const panggilan = [];
   return {
     panggilan,
+    tugas,
     ctx: { waitUntil: (p) => tugas.push(p) },
     selesai: () => Promise.allSettled(tugas),
     opsi: {
@@ -99,6 +103,129 @@ test("GET dingin berkas besar dialirkan ke setiap pemanggil", async () => {
   await Promise.all(hasil.map((r) => r.arrayBuffer()));
   await a.selesai();
   assert.equal(a.panggilan.length, 3);
+  assert.equal(a.tugas.length, 0);
+});
+
+test("SEC-12: putuskan GET HTTP video 20 MiB setelah byte pertama, nol tugas waitUntil", async (t) => {
+  const ukuran = 20 * 1024 * 1024;
+  const a = alat({ info: { mime: "video/mp4", ukuran } });
+  const dibatalkan = Promise.withResolvers();
+  const selesai = Promise.withResolvers();
+  a.opsi.baca = async () =>
+    new Response(
+      new ReadableStream({
+        start: (controller) => controller.enqueue(new Uint8Array([1])),
+        cancel: () => dibatalkan.resolve(),
+      }),
+      { headers: { "Content-Type": "video/mp4", "Content-Length": String(ukuran) } },
+    );
+  const server = http.createServer(async (req, res) => {
+    const kontrol = new AbortController();
+    res.once("close", () => kontrol.abort());
+    try {
+      const r = await media.layaniMedia(
+        new Request(`http://127.0.0.1${req.url}`, { signal: kontrol.signal }),
+        a.ctx,
+        a.opsi,
+      );
+      res.writeHead(r.status, Object.fromEntries(r.headers));
+      await pipeline(Readable.fromWeb(r.body), res, { signal: kontrol.signal });
+    } catch (error) {
+      if (!kontrol.signal.aborted) selesai.reject(error);
+    } finally {
+      selesai.resolve();
+    }
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(
+    () =>
+      new Promise((resolve) => {
+        server.closeAllConnections();
+        server.close(resolve);
+      }),
+  );
+  const signal = AbortSignal.timeout(5_000);
+  await new Promise((resolve, reject) => {
+    const req = http.get(
+      { host: "127.0.0.1", port: server.address().port, path: new URL(VIDEO).pathname, signal },
+      (res) => {
+        if (res.statusCode !== 200 || res.headers["content-length"] !== String(ukuran)) {
+          res.resume();
+          return reject(new Error("Header video stub berbeda"));
+        }
+        res.once("data", () => {
+          req.destroy();
+          resolve();
+        });
+      },
+    );
+    req.once("error", reject);
+  });
+  await Promise.race([
+    Promise.all([selesai.promise, dibatalkan.promise]),
+    new Promise((_, reject) =>
+      signal.addEventListener("abort", () => reject(signal.reason), { once: true }),
+    ),
+  ]);
+  assert.equal(a.tugas.length, 0);
+});
+
+test("SEC-12: 5 MiB disimpan setelah lengkap; lebih dari batas atau tanpa ukuran tetap streaming", async () => {
+  const batas = 5 * 1024 * 1024;
+  for (const [meta, asal, jumlah] of [
+    [batas, batas, 1],
+    [batas + 1, batas + 1, 0],
+    [batas, batas + 1, 0],
+    [null, batas, 0],
+  ]) {
+    const a = alat({ info: { mime: "video/mp4", ukuran: meta } });
+    a.opsi.baca = async () =>
+      new Response(new Uint8Array(asal), {
+        headers: { "Content-Type": "video/mp4", "Content-Length": String(asal) },
+      });
+    const r = await media.layaniMedia(new Request(VIDEO), a.ctx, a.opsi);
+    assert.equal(r.status, 200);
+    assert.equal((await r.arrayBuffer()).byteLength, asal);
+    assert.equal(a.tugas.length, jumlah);
+    await a.selesai();
+  }
+});
+
+test("Foto kecil: pemilik putus di tengah badan respons, penunggu berhasil dan mengisi cache", async () => {
+  const a = alat();
+  const kontrol = new AbortController();
+  const mulai = Promise.withResolvers();
+  const dibatalkan = Promise.withResolvers();
+  const bacaAsli = a.opsi.baca;
+  let unduhan = 0;
+  a.opsi.baca = async (...args) => {
+    if (++unduhan > 1) return bacaAsli(...args);
+    return new Response(
+      new ReadableStream({
+        pull(controller) {
+          if (controller.desiredSize > 0) mulai.resolve();
+        },
+        cancel: () => dibatalkan.resolve(),
+      }),
+      { headers: { "Content-Type": "image/webp", "Content-Length": "12" } },
+    );
+  };
+  const pertama = media.layaniMedia(new Request(FOTO, { signal: kontrol.signal }), a.ctx, a.opsi);
+  await mulai.promise;
+  const kedua = media.layaniMedia(new Request(FOTO), a.ctx, a.opsi);
+  kontrol.abort();
+  assert.equal((await pertama).status, 503);
+  await dibatalkan.promise;
+  const r = await kedua;
+  assert.equal(r.status, 200);
+  assert.equal(await r.text(), "RIFFtestWEBP");
+  await a.selesai();
+  assert.equal(
+    (await media.layaniMedia(new Request(FOTO), a.ctx, a.opsi)).headers.get("x-katar-media-cache"),
+    "HIT",
+  );
+  assert.equal(unduhan, 2);
+  assert.equal(a.tugas.length, 1);
 });
 test("SEC-12: kegagalan B2 tidak tersangkut di penggabung request", async () => {
   const a = alat({ gagal: 1 });

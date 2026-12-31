@@ -45,15 +45,8 @@ test("File album kosong, HEIC dan file terlalu besar ditolak", () => {
     { type: "video/mp4", size: lib.BATAS_GALERI.video + 1 },
   ])
     assert.throws(() => lib.cekFileAlbum(f));
-  for (const type of [
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "video/mp4",
-    "video/webm",
-    "video/quicktime",
-  ])
-    assert.doesNotThrow(() => lib.cekFileAlbum({ type, size: 100 }));
+  for (const type of ["image/jpeg", "image/png", "image/webp", "video/mp4", "video/quicktime"])
+    assert.doesNotThrow(() => lib.cekFileAlbum({ name: "uji", type, size: 100 }));
 });
 test("Reservasi hanya menerima ukuran/format yang sesuai; path tidak berasal browser", () => {
   const r = {
@@ -70,6 +63,7 @@ test("Reservasi hanya menerima ukuran/format yang sesuai; path tidak berasal bro
   assert.equal(lib.reservasiAlbum.safeParse(r).success, true);
   for (const d of [
     { mime: "video/mp4" },
+    { jenis: "video", mime: "video/webm", thumb_bytes: null },
     { thumb_bytes: null },
     { lebar: 1921 },
     { ukuran_bytes: lib.BATAS_GALERI.foto + 1 },
@@ -77,6 +71,37 @@ test("Reservasi hanya menerima ukuran/format yang sesuai; path tidak berasal bro
     { hash_sumber: "x" },
   ])
     assert.equal(lib.reservasiAlbum.safeParse({ ...r, ...d }).success, false);
+});
+
+test("SEC-11: file WebM dan fixture bertag LOCATION ditolak sebelum signing/finalisasi B2", async () => {
+  const b2 = await muatTypescript("src/services/b2.server.ts", {
+    aws4fetch: { AwsClient: () => assert.fail("WebM tidak boleh mengakses B2") },
+  });
+  // EBML/Tags/SimpleTag dengan koordinat fiktif. Penolakan dilakukan sebelum membaca isi.
+  const tag = Buffer.from("1254c3679773739467c89145a3884c4f434154494f4e448783302c30", "hex");
+  const contoh = [
+    new File([Buffer.from("1a45dfa380", "hex")], "uji.webm", { type: "video/webm" }),
+    new File([Buffer.from("1a45dfa3874282847765626d18538067ff", "hex"), tag], "lokasi.WEBM", {
+      type: "video/mp4",
+    }),
+    new File([tag], "lokasi.mp4", { type: "video/webm" }),
+  ];
+  for (const f of contoh) {
+    assert.throws(() => lib.cekFileAlbum(f), /Unggahan WebM/);
+    const staging_path = `galeri/staging/${id}/${id}/${f.name}`;
+    const final_path = `galeri/media/${id}/${f.name}`;
+    await assert.rejects(b2.tandaPutB2(staging_path, f.type, f.size), /Unggahan WebM/);
+    await assert.rejects(
+      b2.finalkanObjekB2({
+        staging_path,
+        final_path,
+        mime: f.type,
+        ukuran_bytes: f.size,
+        thumb_bytes: null,
+      }),
+      /Unggahan WebM/,
+    );
+  }
 });
 const gateway = await muatTypescript("src/services/media-gateway.server.ts", {
   "./b2.server": {

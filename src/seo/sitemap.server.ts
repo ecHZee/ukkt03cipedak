@@ -3,8 +3,9 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 import { SITE } from "@/constants/site";
 import { buildSitemapXml, entriKonten, robotsTxt } from "./sitemap";
+import { simpanDataAnonim } from "@/services/daftar-publik.server";
 
-export async function ambilEntriSitemap(db: SupabaseClient<Database>) {
+export async function ambilEntriSitemap(db: SupabaseClient<Database>, signal?: AbortSignal) {
   const ukuran = 500;
   async function ambilSemua(tabel: "bidang" | "berita" | "kegiatan" | "album") {
     const hasil: { slug: string; updated_at?: string }[] = [];
@@ -13,6 +14,7 @@ export async function ambilEntriSitemap(db: SupabaseClient<Database>) {
         tabel === "bidang"
           ? db.from(tabel).select("slug")
           : db.from(tabel).select("slug,updated_at").eq("status", "terbit").eq("is_dummy", false);
+      if (signal) q.abortSignal(signal);
       const { data, error } = await q.order("id").range(awal, awal + ukuran - 1);
       if (error || !data) throw new Error("Sitemap belum dapat dimuat.");
       hasil.push(...data);
@@ -45,12 +47,14 @@ export async function layaniSeo(request: Request) {
     body = robotsTxt(SITE.url);
   } else {
     headers.set("Content-Type", "application/xml; charset=utf-8");
-    // Selalu anonim: Authorization/cookie pemanggil tidak dapat memperluas isi sitemap.
-    const db = createClient<Database>(alamatSupabaseRuntime()!, kunciPublikSupabaseRuntime()!, {
-      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-    });
     try {
-      body = buildSitemapXml(SITE.url, await ambilEntriSitemap(db));
+      body = await simpanDataAnonim(request, "sitemap", async (signal) => {
+        // Selalu anonim: Authorization/cookie pemanggil tidak dapat memperluas isi sitemap.
+        const db = createClient<Database>(alamatSupabaseRuntime()!, kunciPublikSupabaseRuntime()!, {
+          auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+        });
+        return buildSitemapXml(SITE.url, await ambilEntriSitemap(db, signal));
+      });
     } catch {
       return new Response(request.method === "HEAD" ? null : "Sitemap sementara tidak tersedia.", {
         status: 503,

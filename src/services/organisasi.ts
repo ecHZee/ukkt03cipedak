@@ -57,11 +57,13 @@ export async function ambilBidang(): Promise<BidangData[]> {
   }));
 }
 
-export async function ambilPeriode(): Promise<Periode[]> {
-  const { data, error } = await supabase
+export async function ambilPeriode(signal?: AbortSignal): Promise<Periode[]> {
+  const query = supabase
     .from("periode")
     .select("id, label, nomor_sk, tanggal_sk, tanggal_pelantikan, aktif")
     .order("tanggal_sk", { ascending: false });
+  if (signal) query.abortSignal(signal);
+  const { data, error } = await query;
   if (error || !data) gagal("periode", error);
   return data.map((p) => ({
     id: p.id,

@@ -38,14 +38,14 @@ const tolakServerFnMentah = createMiddleware().server(async ({ request, pathname
 const errorMiddleware = createMiddleware().server(async ({ request, pathname, next }) => {
   try {
     const path = pathname.replace(/\/$/, "");
-    if (
-      !jalurServerFn(pathname) &&
-      path !== "/admin" &&
-      !path.startsWith("/admin/") &&
-      path !== "/login" &&
-      path !== "/ganti-password"
-    ) {
-      const ditolak = await cekPembatas(request, "publik");
+    if (!jalurServerFn(pathname)) {
+      const rute =
+        path === "/admin" || path.startsWith("/admin/")
+          ? "/admin"
+          : path === "/login" || path === "/ganti-password"
+            ? path
+            : undefined;
+      const ditolak = await cekPembatas(request, "publik", rute);
       if (ditolak) return ditolak;
     }
     return await next();

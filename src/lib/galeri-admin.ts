@@ -73,7 +73,7 @@ export const reservasiAlbum = z
     album_id: z.string().uuid(),
     hash_sumber: z.string().regex(/^[a-f0-9]{64}$/),
     jenis: z.enum(["foto", "video"]),
-    mime: z.enum(["image/webp", "video/mp4", "video/webm", "video/quicktime"]),
+    mime: z.enum(["image/webp", "video/mp4", "video/quicktime"]),
     ukuran_bytes: z.number().int().positive().max(BATAS_GALERI.video),
     thumb_bytes: z
       .number()
@@ -123,15 +123,19 @@ export const aksiMediaAlbum = z
   );
 export type AksiMediaAlbum = z.infer<typeof aksiMediaAlbum>;
 export const thumbB2 = (path: string) => path.replace(/\.webp$/, "_thumb.webp");
-export function cekFileAlbum(f: Pick<File, "type" | "size">) {
+export function tolakWebm(mime: string, nama: string) {
+  if (mime.split(";")[0].trim().toLowerCase() === "video/webm" || /\.webm$/i.test(nama.trim()))
+    throw new Error("Unggahan WebM tidak didukung. Gunakan video MP4 atau MOV.");
+}
+
+export function cekFileAlbum(f: Pick<File, "name" | "type" | "size">) {
+  tolakWebm(f.type, f.name);
   if (f.size === 0) throw new Error("File kosong.");
   if (["image/jpeg", "image/png", "image/webp"].includes(f.type)) {
     if (f.size > BATAS_GALERI.foto) throw new Error("Foto maksimal 20 MB per file.");
-  } else if (["video/mp4", "video/webm", "video/quicktime"].includes(f.type)) {
+  } else if (["video/mp4", "video/quicktime"].includes(f.type)) {
     if (f.size > BATAS_GALERI.video)
       throw new Error("Video maksimal 200 MB. Gunakan tautan video untuk file besar.");
   } else
-    throw new Error(
-      "Pilih JPG, PNG, WebP, MP4, WebM atau MOV. HEIC perlu diekspor menjadi JPG dulu.",
-    );
+    throw new Error("Pilih JPG, PNG, WebP, MP4 atau MOV. HEIC perlu diekspor menjadi JPG dulu.");
 }

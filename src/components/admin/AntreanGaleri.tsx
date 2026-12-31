@@ -150,8 +150,8 @@ export function AntreanGaleri({
       </h2>
       <p className="text-sm text-ink-muted">
         Pilih sampai 40 file sekali pilih, maksimal 200 media per album. Foto JPG/PNG/WebP maksimal
-        20 MB dikompres menjadi WebP 1920 px. Video MP4/WebM/MOV maksimal 200 MB; MP4/WebM paling
-        mudah diputar. File asli tetap di Drive.
+        20 MB dikompres menjadi WebP 1920 px. Video MP4 atau MOV maksimal 200 MB. File asli tetap di
+        Drive.
       </p>
       <p className="text-sm text-ink-muted">
         Video yang masih menyimpan lokasi, termasuk sebagian video iPhone, perlu dibagikan lewat
@@ -163,7 +163,7 @@ export function AntreanGaleri({
           className="mt-2 block min-h-11 w-full max-w-full text-sm file:mr-3 file:min-h-11 file:rounded-lg file:border file:bg-surface file:px-3"
           type="file"
           multiple
-          accept="image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
+          accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime"
           disabled={jalan || kunci || tertunda}
           onChange={(e) => {
             const files = Array.from(e.target.files ?? []);

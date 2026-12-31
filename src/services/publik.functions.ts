@@ -6,16 +6,19 @@ export const ambilSitusPublikFn = createServerFn({ method: "GET" }).handler(asyn
     import("./konten"),
     import("./organisasi"),
   ]);
-  const [{ getRequest }, { fotoUntukHtml }, { dataPublik }] = await Promise.all([
+  const [{ getRequest }, { fotoUntukHtml }, { simpanDataAnonim }] = await Promise.all([
     import("@tanstack/react-start/server"),
     import("./foto-html.server"),
-    import("./daftar-publik"),
+    import("./daftar-publik.server"),
   ]);
   const request = getRequest();
-  const ambil = () => Promise.all([ambilPengaturan(), ambilPeriode()]);
+  const ambil = (signal: AbortSignal) =>
+    Promise.all([ambilPengaturan(signal), ambilPeriode(signal)]);
   // Pemeriksaan foto inline di beranda tetap memakai pengaturan segar.
   const [pengaturan, periode] =
-    new URL(request.url).pathname === "/" ? await ambil() : await dataPublik("situs", {}, ambil);
+    new URL(request.url).pathname === "/"
+      ? await ambil(request.signal)
+      : await simpanDataAnonim(request, "situs", ambil);
   const fotoBerandaHtml = await fotoUntukHtml(request, pengaturan.fotoBeranda?.[0]?.path);
   return {
     pengaturan,

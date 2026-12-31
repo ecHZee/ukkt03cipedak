@@ -7,6 +7,7 @@ import {
   type ReservasiAlbum,
   type AksiMediaAlbum,
   thumbB2,
+  tolakWebm,
 } from "@/lib/galeri-admin";
 import { supabaseAdmin as admin } from "@/integrations/supabase/client.server";
 import {
@@ -153,6 +154,9 @@ export async function selesaikanGaleri(db: Client, userId: string, id: string) {
   let u = r.data;
   await albumMilik(db, userId, u.album_id, true);
   if (u.status === "selesai") return { id: u.id };
+  // Antrean lama yang sudah disalin sebelum perubahan ini juga perlu ditolak sebelum publikasi.
+  tolakWebm(u.mime, u.staging_path);
+  tolakWebm(u.mime, u.final_path);
   // CAS lintas isolate: dua permintaan tidak boleh menyalin ulang path final yang sudah terbit.
   if (u.status === "memproses" && Date.now() - Date.parse(u.updated_at) > 600_000) {
     await admin
